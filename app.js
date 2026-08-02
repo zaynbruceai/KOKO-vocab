@@ -1736,10 +1736,12 @@ function impFinish(made, batch, prevRaw) {
   db.cards = made.concat(db.cards);
 
   if (!commit(prevRaw)) {
-    // rolled all the way back — db is whatever was on disk before
-    impPreview();
+    // rolled all the way back — db is whatever was on disk before.
+    // Say so first: rebuilding the preview re-parses the whole paste, which on
+    // the 20k-row file that caused this takes long enough to notice.
     toast(t('impFull'));
     haptic('notify', 'error');
+    setTimeout(impPreview, 0);
     return;
   }
 
