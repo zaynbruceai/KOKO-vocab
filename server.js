@@ -260,6 +260,12 @@ function shutdown(sig) {
 process.on('SIGTERM', shutdown('SIGTERM'));
 process.on('SIGINT', shutdown('SIGINT'));
 
+server.on('error', err => {
+  // a stack trace here tells an operator nothing they need; the reason does
+  console.error('KOKO cannot listen on ' + HOST + ':' + PORT + ' — ' + err.code);
+  process.exit(1);
+});
+
 loadAssets();
 server.listen(PORT, HOST, () => {
   console.log('KOKO on http://' + HOST + ':' + PORT +
