@@ -379,13 +379,13 @@ Yes, with room to spare. This is one small Node process serving five files.
 |---|---|
 | Resident memory | ~55–70 MB idle |
 | CPU | effectively zero — assets are compressed once at boot |
-| Payload, first visit | **~19 KB brotli** (73 KB raw) |
+| Payload, first visit | **44 KB brotli**, all four files (185 KB raw) |
 | Payload, repeat visit | ~0 — immutable assets, 304 on the HTML |
 | Dependencies | none |
 
 Hobby includes $5/month of usage. At ~0.1 GB resident that is roughly $1–2/month of
 memory, near-zero CPU, and egress that stays trivial because a returning user
-downloads nothing. Ten thousand first-time visits is about 200 MB of transfer.
+downloads nothing. Ten thousand first-time visits is about 450 MB of transfer.
 
 Railway's own pricing changes; treat those as the shape of the bill, not a quote, and
 watch the first week in the dashboard.
