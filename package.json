@@ -1,0 +1,13 @@
+{
+  "name": "koko-vocab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KOKO — Korean vocabulary Telegram Mini App built on the TOG mnemonic method",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,631 @@
+# KOKO — Koreys so'zlari (TOG mnemonika)
+
+Telegram Mini App for learning Korean vocabulary with the **TOG method**
+(Tarjima → Obraz → Garmoniya). Uzbek, English, Russian and Korean interface.
+No build step, no dependencies — four static files.
+
+```
+index.html    markup
+styles.css    theme tokens, layout, the flip choreography
+app.js        SRS engine, session logic, Telegram bridge
+i18n.js       all user-facing strings, per-language seed decks
+```
+
+---
+
+## What makes it different from Anki
+
+Ordinary SRS grades *whether* you remembered. KOKO grades **how**:
+
+| Button | Meaning | Effect |
+|---|---|---|
+| Eslay olmadim | Failed | Card resets, returns in 10 min and again later in the session |
+| Obraz orqali | Recalled *through* the mnemonic image | Slow interval growth, stays image-dependent |
+| O'zim esladim | Recalled directly, image not needed | Stage up, fast interval growth |
+
+Cards move through four stages: **Yangi → Obraz bilan → Mustaqil → Avtomatik**.
+Once a card reaches *Mustaqil*, the back face **hides the image by default** — the
+mnemonic is scaffolding, and scaffolding is meant to come down. It's one tap away
+if you stumble.
+
+---
+
+## The three boxes
+
+The course's shoebox system, as a view rather than a second state machine:
+
+| Box | Contains |
+|---|---|
+| **Yodlash kerak** | stage 0–1 — still being learned |
+| **Yodlab bo'ldim** | stage 2–3 — recalled without the image |
+| **Muammoli so'zlar** | anything carrying a `!!` |
+
+They're tabs on the deck screen, computed from state you already have. A card is
+never "moved" between boxes by hand — it lands where its own history puts it.
+
+## Word numbers and difficulty marks
+
+Every word gets a **lifetime number** the moment it's created — `#1`, `#2`, `#3` —
+shown top-right on the card and in the deck list. It never renumbers when you delete
+something, so `#340` genuinely means the 340th word you ever added.
+
+Bottom-right carries the difficulty mark, exactly as in the course photo:
+
+- **`!`** after `FAIL_WARN` (3) consecutive misses
+- **`!!`** after `FAIL_HARD` (4) — and the card drops into the problem box
+
+Marked words are sorted to the **front of the review queue**, so the words fighting
+you come up first rather than hiding at the back.
+
+The mark is earned by failing and cleared by succeeding: any unaided recall walks it
+back one step (`!!` → `!` → none), and a single non-fail resets the consecutive
+counter. Both thresholds are one-line constants at the top of `app.js` if 4 in a row
+turns out to be too rare in practice.
+
+## The add form folds
+
+Korean word, pronunciation and translation are always visible. The **Mnemonika**
+block underneath — sound-alike word, image, and the tips — collapses to a single bar
+when you tap its header, and the app remembers the choice in `db.togOpen`.
+
+It opens by default, because the harmonization *is* the method and a form that hides
+it teaches people to skip it. But five fields at once is what makes a beginner freeze,
+so the fold is there the moment they want it.
+
+Three details that matter:
+
+- Collapsed is **purely visual** — the inputs stay in the form and still save, so
+  folding the block can never lose what someone already typed.
+- A folded block holding text shows a **gold dot** next to the title, so nothing
+  hides silently.
+- Editing a word that already has a mnemonic **force-opens** the block regardless of
+  the saved preference — you can't edit what you can't see. That doesn't overwrite
+  the preference for the next new word.
+
+The panel is folded with `grid-template-rows: 1fr → 0fr`, which animates to the
+content's real height without measuring it in JS. The gap under the header is a
+`margin-top` on the first child rather than padding on the collapsing box: a
+border-box can't shrink below its own padding, and 16px of it would survive the fold.
+`inert` goes on the body so tab focus can't land inside a closed panel.
+
+## Importing a ready list
+
+**Add → Import a list** (also in Settings → Data). Paste a list or pick a file; every
+line becomes a card, numbered in file order.
+
+### What it accepts
+
+Comma, semicolon, tab, pipe, `=`, ` - `, ` : ` and runs of spaces — the separator is
+sniffed, not configured. Each candidate is scored by *coverage* (how many lines split
+into two or more fields) × *consistency* (how many lines agree on the field count),
+and the best one above 0.55 wins. Comma, semicolon and tab are scored **quote-aware**,
+because `사랑,"love, affection"` would otherwise look like three columns, score badly,
+and lose to a worse guess. That exact bug shipped for about ten minutes.
+
+If nothing scores, the last resort is a **Hangul-boundary split**: find the Hangul run
+in the line and treat the rest as the translation. That is what makes `학교 school`
+work with no separator at all.
+
+### Which column is which
+
+The Korean column is found by **counting Hangul**, not by position — so
+`school, 학교` maps as correctly as `학교, school`. The remaining first filled column
+becomes the translation; anything further defaults to **Skip** rather than being
+guessed at. Every column carries a dropdown in the preview header, and picking Korean
+or Translation swaps it with whichever column held that role.
+
+A first row is treated as a header if it names fields (`Korean`, `단어`, `перевод`,
+`tarjima`, …) or if it alone lacks the Hangul the rest of its column has.
+
+### Encoding
+
+Decoded as UTF-8; a replacement character triggers a retry as **EUC-KR**, then
+cp1251, then cp1252. Korean Windows Excel still writes EUC-KR, and that file would
+otherwise arrive as pure mojibake. The UTF-8 BOM is stripped.
+
+### Before anything is written
+
+The preview shows the row count, the column mapping, five sample rows, and a count of
+what will be skipped — duplicates already in your deck, duplicates inside the file
+itself, and rows missing a word or a translation. Duplicates are matched on the Korean
+word with whitespace and case normalised.
+
+### Committing
+
+Rows are built in chunks of 400 behind a progress bar, then written **once**. If the
+write is refused, `commit()` puts the previous bytes back and restores `db` from them —
+card count, `nextSeq` and all — and says so. Nothing is half-imported.
+
+**Undo** survives leaving the screen, because you usually notice a bad import from the
+deck rather than from the result panel. It removes the batch by its id and hands the
+sequence numbers back, but only when nothing has been added on top since.
+
+### Measured limits
+
+localStorage, not the parser, is the ceiling. On desktop Chrome:
+
+| Words | Store | Import | Deck opens |
+|---|---|---|---|
+| 5,000 | 1.4 MB | 0.9 s | 70 ms |
+| 10,000 | 2.7 MB | 0.9 s | 70 ms |
+| 17,000 | 4.7 MB | 1.0 s | 74 ms |
+| 20,000 | — | refused, rolled back | — |
+
+About **280 bytes per card**, so the wall is near 18,000 words on a 5 MB quota. The
+row cap is 20,000 per import. A real backend would lift this; until then the failure
+is honest rather than silent.
+
+The deck renders **60 rows at a time** with a Show more button — 17,000 rows of DOM
+would not survive a phone. Search runs over the whole deck, not the visible page.
+
+## Pomodoro
+
+Focus / break lengths are configurable in Settings (15/25/50 and 5/10/15).
+
+The timer runs off **wall-clock end times, not a counted-down integer** — background
+tabs throttle `setInterval` badly, so anything ticking a counter drifts. The display
+recomputes from `endAt`, and a `visibilitychange` handler resyncs the instant you
+come back. Leave the app for ten minutes and the timer is still correct.
+
+The chime is generated with Web Audio — no audio files. Ascending C–E–G when focus
+ends, a descending two-note when the break does, each built from a sine plus a
+quiet second partial so it reads as a bell rather than a beep. Deliberately soft: an
+alarm that startles you makes people avoid the timer.
+
+Finishing a focus block raises a celebration overlay with a message that escalates
+with your count (first pomodoro → found your rhythm → brain warmed up → earned a
+long break → "{n} pomodoros, you're getting fluent"). `AudioContext` is unlocked on
+the tap that starts the timer, which is the gesture browsers require.
+
+## Streak
+
+Counts consecutive days with at least one graded card. Ticks on the first grade of a
+session, shown as a flame in the header that only lights while the streak is alive.
+
+Worth knowing: this is the strict Duolingo-style version you asked for. It retains
+well right up until someone breaks one, and then they tend to quit outright. A
+weekly target ("5 of 7 days") is gentler and usually retains better — a small change
+in `touchStreak()` if you ever want to try it.
+
+## Leaderboard
+
+Its own tab. Your own row is real — name, words learned (stage ≥ 2), day streak,
+total — computed locally. The ranked list below it stays honestly empty until a
+server exists, because ranking people against each other is the one thing in this
+app that genuinely cannot be done locally.
+
+The whole backend seam is two lines:
+
+```js
+boardRows = await (await fetch('/api/board')).json();  // [{name, learned, photo}]
+renderBoard();
+```
+
+Nothing else changes. On session end you'd `POST {id, name, learned, streak}`.
+
+### Avatars
+
+`avatarHTML(name, photo)` / `paintAvatar(el, name, photo)` render a Telegram profile
+photo when one is available and **initials on a tinted tile** when it isn't — the
+same pattern Telegram's own Mini Apps use.
+
+- The photo comes from `initDataUnsafe.user.photo_url`, which is **optional**:
+  Telegram only fills it in some launch contexts, and the CDN link can go stale.
+  Nothing depends on it. A broken image is caught in the capture phase (the `error`
+  event doesn't bubble), the `<img>` is removed, and the initials underneath show
+  through.
+- The tint is a stable hash of the name, so a given person always looks the same.
+  Five steps of the accent rather than five hues, to stay inside the two-colour
+  palette — swap `.av-t0..4` for real hues if you'd rather match Telegram exactly.
+- Costs nothing to store: a URL is ~100 bytes and the image itself lives in the
+  browser's HTTP cache, not in `localStorage`. This is the opposite of the
+  gallery-photo idea, which would have been megabytes per card.
+
+Other users' photos would have to come from your backend via the Bot API
+(`getUserProfilePhotos` → `getFile`); only your own is free from `initData`.
+
+**Privacy note:** most people's Telegram photo is their face. A public leaderboard
+showing real faces and names is a different product from one showing initials —
+worth making photos opt-in if the board is ever global rather than a study group.
+
+## Languages
+
+Uzbek, English, Russian and Korean, switchable from the pill in the home header.
+All strings live in `i18n.js`; nothing user-facing is hardcoded in `app.js`.
+
+Resolution order on load: **saved choice → Telegram account language → browser
+language → Uzbek.** The choice persists in `localStorage`.
+
+The interface language is treated as the learner's **native** language, which is a
+deliberate design decision rather than a shortcut. A harmonization only works in the
+tongue you actually think in, so switching languages also switches:
+
+- the input **placeholders** (the sound-alike example changes with the language),
+- the worked **example** in the tips panel,
+- the seven **demo cards**, re-harmonized per language.
+
+That last one is the clearest illustration of the method. 학교 *hakkyo* becomes
+*xokkey* in Uzbek, *хоккей* in Russian, *hockey* in English; 자동차 *jadongcha*
+becomes *olcha* for an Uzbek speaker and *алыча* for a Russian one. Same word, a
+different hook in each head.
+
+Existing user cards are **never** rewritten when the language changes — they are the
+learner's own work. Only the interface and future demo seeding follow the setting.
+
+Adding a fifth language means adding one block to `T`, one to `SEEDS`, one to
+`EXAMPLE`, and the code to `LIST` / `NAMES` / `CODES` / `detect()`. A test asserts
+key parity, so a missing string fails loudly rather than silently rendering a key.
+
+**Known gap:** Korean as an interface language is odd for an app that teaches Korean
+vocabulary — the demo cards end up Korean→Korean. It is there for Korean speakers
+using the app to build decks for others, and it is what a proper target-language
+setting would eventually fix.
+
+## Palette
+
+**No hue anywhere.** Two themes that are deliberate mirrors of each other:
+
+- **Dark** — `#000` background, `#FFF` type.
+- **Light** — `#FFF` background, `#000` type.
+
+Every token in one block has a twin in the other at the same distance from its
+background, so the app is a true inversion rather than "inverted-ish". `--accent`
+is simply the text colour now, and primary surfaces take `--on-primary` — black
+type on a white button, white type on a black one.
+
+Two places where a literal mirror would have been wrong:
+
+- **The primary button's shadow.** On white, a black button casts a real shadow.
+  On black there is no such thing as a white shadow — a glow there just adds fuzz
+  around something that is already at maximum contrast. `--lift` is a real shadow
+  in light and `none` in dark.
+- **`--sheen`**, the highlight that tracks your finger across the card, is a light
+  wash on black and a dark wash on white, where it reads as shading instead.
+
+The review states used to be red / amber / green. With no hue at all they are a
+**progression of contrast** — `--tone-1` through `--tone-3`, running dark grey →
+mid grey → white in dark, and light grey → mid grey → black in light. That suits
+the method better than three unrelated colours did: a word visibly gains contrast
+as you stop needing its image. The same three tones drive the mastery bar, the deck
+chips, and the grading buttons, so they all agree.
+
+Nothing is signalled by colour alone — every state also carries a distinct icon and
+a text label, which is what makes a zero-hue system workable. Error states use the
+accent plus a shake rather than a red that doesn't exist in the palette.
+
+Everything routes through `--accent`, `--accent-soft`, `--tone-1..3`, `--primary-a/b`,
+`--on-primary` and `--lift`, so re-theming means editing the two blocks at the top of
+`styles.css` and nothing else. Verified: `styles.css` contains no non-grayscale
+colour value outside those two blocks.
+
+## Motion
+
+The easing curves in `styles.css` are not hand-picked bezier guesses — they are a
+damped harmonic oscillator (`x(t) = 1 − e^(−ζωt)(cos ω_d t + (ζω/ω_d) sin ω_d t)`)
+sampled into CSS `linear()` stops. Four springs, tuned to different jobs:
+
+| Token | Duration | Overshoot | Used for |
+|---|---|---|---|
+| `--sp-flip` | 444ms | +4% | the card flip, tilt release |
+| `--sp-snap` | 345ms | +8.7% | press states, stack promotion, nav pill |
+| `--sp-soft` | 303ms | none | opacity and layout shifts |
+| `--sp-pop`  | 621ms | +20% | success mark, progress bar |
+
+`linear()` needs Chrome 113+ / Safari 17.2+. The cubic-bezier fallbacks are in the
+**base** declarations and the springs override inside `@supports` — that order
+matters, because an unsupported `linear()` inside a `transition` shorthand
+invalidates the whole declaration rather than just the easing.
+
+**The card.** Three nested layers, each owning one transform so they never fight:
+`.card-lift` (enter/exit + the translateZ lift), `.card-tilt` (pointer tilt +
+press scale), `.card-inner` (the flip rotation). While you hold the card it tracks
+your finger 1:1 with no transition, leaning **toward** the touch point up to 9°,
+with a specular highlight following underneath. Release springs back on a curve
+softer than the press, so it relaxes rather than snapping.
+
+Things that are load-bearing and easy to break:
+
+- **`perspective: 800px`** on the stage, roughly 2.2× the card width. Push it past
+  ~1200px and the 3D stops reading on a phone.
+- **The translateZ lift is what sells the flip.** Without it the card never changes
+  distance from the eye and reads as a flat sprite swap. Don't add a `scale()` on
+  top — at this perspective the Z translation already magnifies ~8%.
+- **`opacity`, `overflow`, and `filter` collapse `transform-style: preserve-3d`**
+  per spec. Keep them off every element in the card chain; the faces are leaves, so
+  they can safely have `overflow: hidden`.
+- **The rect is cached on `pointerdown`**, not read per move — reading it in the
+  move handler forces a layout every frame.
+- Pointer events only, with `setPointerCapture`. Touch devices fire both pointer
+  and touch events, so binding both double-fires.
+
+Everything collapses under `prefers-reduced-motion`, which is covered by a test.
+
+---
+
+## Run it locally
+
+```bash
+cd koko
+npm start          # node server.js
+```
+
+Open `http://localhost:8000`. It works as a plain website; the Telegram-specific
+parts (haptics, back button, theme sync) simply no-op outside Telegram.
+
+Seven seed words from the course are preloaded so there's something to test.
+
+Run it through `server.js` rather than `python -m http.server`, or you are testing
+without the CSP and cache headers that production sends.
+
+---
+
+## Deploying to Railway
+
+```
+Zidan-Musk-Uzb/KOKO-vocab → Railway → New Project → Deploy from GitHub repo
+```
+
+`railway.json` sets the start command, a `/healthz` check, and restart-on-failure.
+Nixpacks sees `package.json`, installs **nothing** (there are no dependencies), and
+runs `node server.js`. Railway injects `PORT`; the server binds `0.0.0.0`.
+
+Then: **Settings → Networking → Generate Domain**, and give that URL to BotFather.
+
+### Will the Hobby plan hold?
+
+Yes, with room to spare. This is one small Node process serving five files.
+
+| | Measured / expected |
+|---|---|
+| Resident memory | ~55–70 MB idle |
+| CPU | effectively zero — assets are compressed once at boot |
+| Payload, first visit | **~19 KB brotli** (73 KB raw) |
+| Payload, repeat visit | ~0 — immutable assets, 304 on the HTML |
+| Dependencies | none |
+
+Hobby includes $5/month of usage. At ~0.1 GB resident that is roughly $1–2/month of
+memory, near-zero CPU, and egress that stays trivial because a returning user
+downloads nothing. Ten thousand first-time visits is about 200 MB of transfer.
+
+Railway's own pricing changes; treat those as the shape of the bill, not a quote, and
+watch the first week in the dashboard.
+
+Two things that would change the answer: turning on multiple replicas, or adding a
+database and a bot service later. Neither is needed now.
+
+### Environment variables
+
+None are required. Two are read if present:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | 8000 | set by Railway |
+| `TRUST_PROXY_HOPS` | 1 on Railway, else 0 | how many proxies sit in front |
+
+`TRUST_PROXY_HOPS` auto-detects Railway via `RAILWAY_ENVIRONMENT`. Only override it if
+you put another proxy in front — see the rate-limit note in **Security**.
+
+---
+
+## Security
+
+The threat model is narrow because the shape of the app is narrow: **there is no
+backend, no database, no user accounts, and no upload endpoint.** Nothing a user
+types or opens ever leaves their phone.
+
+### The server
+
+`server.js` has **zero dependencies**. Every npm package is another thing that can be
+compromised upstream, and serving five files needs none of them.
+
+- **Path traversal is structurally absent.** Files are read once at boot into an
+  explicit route table. There is no filesystem access on the request path, so
+  `/../server.js`, `/%2e%2e/package.json` and `/.env` are not defended against — they
+  simply do not resolve to anything. Verified against a dozen encodings.
+- **GET and HEAD only.** Everything else is `405`. There is nothing to POST to.
+- **Slowloris timeouts**: headers must land in 12 s, a whole request in 20 s.
+- Over-long URLs `414`. Malformed requests are closed at the socket.
+- Graceful `SIGTERM` so a Railway redeploy does not cut live requests.
+
+### Headers
+
+Content-Security-Policy is strict — **no `unsafe-inline`, no `unsafe-eval`,
+`default-src 'none'`** — which is why the deck's stagger animation is written through
+the CSSOM instead of a `style=""` attribute. Verified with a
+`securitypolicyviolation` listener across every screen in the app: zero violations.
+
+`X-Frame-Options` is deliberately **absent**. It has no working allow-list value, and
+Telegram Web runs Mini Apps inside an iframe on `web.telegram.org` — sending `DENY`
+would break the app for every web user. `frame-ancestors` does the same job with the
+precision this needs.
+
+Also sent: `nosniff`, `Referrer-Policy: no-referrer`, a `Permissions-Policy` that
+turns off camera/mic/geolocation/etc., and HSTS when the request arrived over TLS.
+
+### "Can someone attack us by uploading a file?"
+
+No — **there is nowhere to upload to.** The import feature reads the file with
+`file.arrayBuffer()` in the browser and never transmits it. A hostile file can only
+try to attack the person who opened it, so that is where the work went:
+
+- Every value rendered from a file goes through `esc()`, which escapes
+  `& < > " '`. Tested with four XSS payloads through the preview, the deck and the
+  card: rendered as visible text, zero injected elements, no script execution.
+- **Prototype pollution is blocked.** `JSON.parse` turns a literal `"__proto__"` key
+  into an *own* property, and `Object.assign` copies it with `[[Set]]`, which fires
+  the prototype setter. Everything parsed from disk or from a file goes through
+  `plain()` first, which drops `__proto__`, `constructor` and `prototype`.
+- **A restored backup is treated as hostile input**: every card re-shaped through
+  `CARD_SHAPE`, every string length-capped, every number clamped to a sane range,
+  `theme` and `lang` checked against an allow-list, card count capped at 20,000.
+- Image URLs pass a scheme allow-list before reaching an `<img src>`.
+- Rows are capped at 20,000 and files at 8 MB, so no file can hang the tab.
+
+### "What about DDoS?"
+
+Be clear-eyed here. The app-layer limiter is a **per-IP sliding window (120 requests
+per 10 s) plus a process-wide backstop**. That stops one abusive client and keeps the
+event loop alive. It does **not** stop a distributed flood — nothing running inside a
+single container can.
+
+The rate limiter only trusts `X-Forwarded-For` when a proxy is known to be in front,
+and reads the *N*th entry from the right. Trusting the header blindly is the classic
+bypass: a client invents a new IP per request and walks straight through. Both modes
+are covered by tests — spoofing cannot dodge the limit when no proxy is configured,
+and behind a proxy distinct users are not lumped into one bucket.
+
+**For real protection, put Cloudflare in front — free tier is enough.** Add the domain
+to Cloudflare, point it at the Railway domain with the proxy on, and floods are
+absorbed at the edge while the origin serves cache misses only. That single step does
+more than anything possible inside this process.
+
+### If a backend is ever added
+
+The one thing that will matter more than everything above: **verify `initData`
+server-side**. HMAC-SHA256 the sorted `key=value` pairs with a key of
+`HMAC_SHA256("WebAppData", bot_token)` and compare against the `hash` field. Never
+trust `initDataUnsafe` on a server — the name is a warning, not decoration.
+
+---
+
+## Connect it to a bot
+
+### 1. Host over HTTPS
+
+Telegram will not load an HTTP page. Any static host works:
+
+```bash
+# Vercel
+npx vercel --prod
+
+# or push to GitHub and enable Pages in repo settings
+```
+
+### 2. Register the Mini App
+
+In [@BotFather](https://t.me/BotFather):
+
+```
+/newbot                    → get your token
+/newapp                    → pick the bot, give it a title, icon, and your HTTPS URL
+/mybots → Bot Settings → Menu Button → set the same URL
+```
+
+The Menu Button is what puts a permanent "Open" button in the chat.
+
+### 3. Minimal bot (Python)
+
+```bash
+pip install python-telegram-bot
+```
+
+```python
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+from telegram.ext import Application, CommandHandler, ContextTypes
+
+URL = "https://your-domain.example"   # your hosted index.html
+
+async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton("So'z o'rganish", web_app=WebAppInfo(url=URL))
+    ]])
+    await update.message.reply_text(
+        "Salom! Koreys so'zlarini obrazlar orqali o'rganamiz.", reply_markup=kb
+    )
+
+app = Application.builder().token("YOUR_TOKEN").build()
+app.add_handler(CommandHandler("start", start))
+app.run_polling()
+```
+
+---
+
+## Data
+
+Everything lives in `localStorage` under the key `koko.v1`. That means:
+
+- **Per-device.** A user who opens the bot on their phone and then on desktop sees
+  two separate decks.
+- **Not backed up.** Clearing Telegram's webview data wipes the deck.
+
+Fine for testing with a handful of people. Before a real launch you need a backend
+keyed on `Telegram.WebApp.initDataUnsafe.user.id`, with `initData` verified
+server-side against your bot token (never trust `initDataUnsafe` on the server).
+
+Replacing `load()` / `save()` in `app.js` with `fetch` calls is the whole migration —
+nothing else touches storage.
+
+### Export
+
+**Settings → Data → Export a backup** writes the whole `db` — cards, numbering,
+streak, settings — as `koko-YYYY-MM-DD.json`, stamped with `app`, `v` and `savedAt`.
+Compact above 2,000 cards; pretty-printed below, where readability is worth the bytes.
+
+The route is chosen by client, because **`<a download>` is ignored outright by
+Telegram's iOS and Android WebViews**: the tap does nothing, `click()` does not throw,
+and the old code toasted "Backup downloaded" every single time while handing the user
+nothing at all.
+
+| Client | Route |
+|---|---|
+| Browser, Telegram Desktop / Web | `<a download>` |
+| Telegram iOS / Android | share sheet → clipboard → anchor as a last gasp |
+
+The toast names whichever route actually ran, and a dismissed share sheet is treated
+as a cancel, not a failure.
+
+Two caveats worth knowing:
+
+- The **share sheet path cannot be exercised in headless Chromium** —
+  `navigator.canShare({files})` is false there, which is why the test falls through to
+  the clipboard. The gating and the clipboard fallback are verified; the share sheet
+  itself needs a real device.
+- The clipboard fallback holds the whole file, and a **Telegram message caps at 4,096
+  characters** — so pasting a large backup into Saved Messages will not work. It is a
+  last resort, not the plan.
+
+### Restore
+
+Feed a backup back through **Import a list** — same picker, same paste box. JSON with a
+`cards` array is recognised as a backup rather than a word list, and the panel switches
+to a count, a date, and a Restore button behind a confirm.
+
+Every card is re-shaped through `CARD_SHAPE` on the way in, so a hand-edited or
+truncated file cannot introduce a half-card: missing ids, sequence numbers, and dates
+are filled, `nextSeq` is recomputed from the highest `seq` present, and `seeded` is
+forced true so the demo deck never lands on top of a restore. The write goes through
+the same `commit()` rollback as an import.
+
+---
+
+## Where AI plugs in
+
+The hardest part for a user is inventing the *garmoniya* — an Uzbek word that sounds
+like the Korean one. That belongs on the **bot side**, not in the Mini App:
+
+```
+user sends 자동차  →  bot asks a model for 3 Uzbek sound-alikes
+                   →  bot replies with the options
+                   →  user picks one, bot writes the card
+```
+
+Keep the app itself offering suggestions only *after* the user has tried. Images you
+invent yourself stick; images handed to you do not — that's the whole premise of the
+method, and auto-filling the field would quietly destroy it.
+
+---
+
+## Tuning
+
+In `app.js`:
+
+```js
+const SESSION_MAX     = 20;   // words per session (matches the Image Finding drill)
+const NEW_PER_SESSION = 8;    // new cards introduced per session
+```
+
+Interval maths lives in `applyGrade()` — a simplified SM-2 with an extra stage axis.
+
+## Keyboard (desktop testing)
+
+`Space` flip · `1` failed · `2` via image · `3` direct

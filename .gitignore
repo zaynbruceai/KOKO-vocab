@@ -1,0 +1,25 @@
+# dependencies (there are none, but never commit them if that changes)
+node_modules/
+
+# secrets — a bot token must never reach the repo
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# logs and local noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# editors
+.vscode/
+.idea/
+*.swp
+
+# local scratch
+tmp/
+scratch/

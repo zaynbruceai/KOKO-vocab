@@ -1,0 +1,7 @@
+# Keep line endings identical everywhere. The ?v= cache-busting hashes are
+# computed from file bytes, so a CRLF conversion on one machine and not another
+# would silently change them.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.woff2 binary

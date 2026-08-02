@@ -1,0 +1,1910 @@
+/* ══════════════════════════════════════════════
+   KOKO — Koreys so'z mnemonikasi (TOG usuli)
+   Telegram Mini App · vanilla JS · localStorage
+   ══════════════════════════════════════════════ */
+(function () {
+'use strict';
+
+/* ───────────── Telegram ───────────── */
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+// the SDK loads fine in a plain browser but reports junk (platform 'unknown',
+// colorScheme always 'light') — only trust it when a real Telegram host is behind it
+const inTelegram = !!(tg && tg.platform && tg.platform !== 'unknown');
+const atLeast = v => { try { return tg ? tg.isVersionAtLeast(v) : false; } catch (e) { return false; } };
+
+function haptic(kind, style) {
+  if (!tg || !tg.HapticFeedback) return;
+  try {
+    if (kind === 'impact') tg.HapticFeedback.impactOccurred(style || 'light');
+    else if (kind === 'notify') tg.HapticFeedback.notificationOccurred(style || 'success');
+    else tg.HapticFeedback.selectionChanged();
+  } catch (e) {/* older client */}
+}
+
+/* ───────────── constants ───────────── */
+const DAY = 86400000;
+const SESSION_MAX = 20;      // «20 ta so'z» — Obraz topish usulidagi kabi
+const NEW_PER_SESSION = 8;
+const FAIL_WARN = 3;         // consecutive misses that earn a !
+const FAIL_HARD = 4;         // ...and a !!, which moves it to the problem box
+const KEY = 'koko.v1';
+const ORDER = ['home', 'deck', 'add', 'board', 'settings'];
+
+/* ───────────── i18n ───────────── */
+const I = window.KOKO_I18N;
+let lang = 'uz';
+let userName = '';
+let userPhoto = '';   // Telegram profile photo, when the launch context provides one
+/* t('ctaToday', {n: 5}) — missing keys fall back to Uzbek, then to the key */
+function t(key, vars) {
+  let s = (I.T[lang] && I.T[lang][key]) != null ? I.T[lang][key] : (I.T.uz[key] != null ? I.T.uz[key] : key);
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+  return s;
+}
+const stageName = s => t('stage' + s);
+
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+let reduceMotion = motionQuery.matches;
+motionQuery.addEventListener('change', e => { reduceMotion = e.matches; });
+
+/* card feel */
+const TILT_MAX = 9;        // degrees the card leans toward your finger
+const PRESS_SCALE = 0.974;
+const TAP_SLOP = 14;       // px of travel still counted as a tap
+
+/* ───────────── storage ───────────── */
+const DEFAULTS = {
+  cards: [], theme: null, lang: null, seeded: false,
+  nextSeq: 1,            // lifetime word counter — never renumbers on delete
+  streak: 0, lastDay: '',
+  pomCount: 0, focusMin: 25, restMin: 5,
+  name: '',
+  togOpen: true          // is the mnemonic block on the add form unfolded
+};
+let db = Object.assign({}, DEFAULTS);
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) db = Object.assign({}, DEFAULTS, plain(JSON.parse(raw)));
+  } catch (e) {/* corrupt or blocked */}
+}
+
+/* demo cards are re-harmonized per language, so this runs after lang is resolved */
+function seedIfNeeded() {
+  if (db.seeded) return;
+  const now = Date.now();
+  db.cards = (I.SEEDS[lang] || I.SEEDS.uz).map((s, i) => newCard(s, now + i));
+  db.seeded = true;
+  save();
+}
+let warnedFull = false;
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+  catch (e) {
+    // a 5k-card deck can genuinely fill the quota; failing silently would
+    // lose work without a word, so say it once and keep going
+    if (!warnedFull) { warnedFull = true; try { toast(t('impFull')); } catch (_) {} }
+    return false;
+  }
+}
+/* write, and put the old bytes back if the write is refused */
+function commit(prevRaw) {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+  catch (e) {
+    try {
+      if (prevRaw != null) {
+        localStorage.setItem(KEY, prevRaw);
+        db = Object.assign({}, DEFAULTS, plain(JSON.parse(prevRaw)));
+      }
+    } catch (_) {/* nothing left to do */}
+    return false;
+  }
+}
+const CARD_SHAPE = {
+  korean: '', romanization: '', translation: '', harmonization: '', scene: '',
+  stage: 0, reps: 0, lapses: 0, ease: 2.5, interval: 0,
+  seq: 0, failStreak: 0, mark: 0, due: 0, createdAt: 0
+};
+const newId = id => String(id || Date.now()) + Math.random().toString(36).slice(2, 6);
+
+function newCard(data, id) {
+  const seq = db.nextSeq || 1;
+  db.nextSeq = seq + 1;
+  const now = Date.now();
+  return Object.assign({}, CARD_SHAPE,
+    { id: newId(id), seq: seq, due: now, createdAt: now }, data);
+}
+
+/* which of the three boxes a card currently sits in */
+function boxOf(c) {
+  if ((c.mark || 0) >= 2) return 'hard';
+  return c.stage >= 2 ? 'done' : 'learn';
+}
+
+/* ───────────── SRS + scaffold decay ─────────────
+   fail   → obrazga qaytadi, 10 daqiqadan keyin
+   image  → obraz kerak bo'ldi, sekin o'sish
+   direct → obrazsiz esladi, bosqich ko'tariladi
+   ───────────────────────────────────────────── */
+function applyGrade(c, g) {
+  const now = Date.now();
+  c.reps++;
+  c.lastAt = now;
+
+  if (g === 'fail') {
+    c.lapses++;
+    // three misses in a row earns a !, a fourth earns !! and the problem box
+    c.failStreak = (c.failStreak || 0) + 1;
+    if (c.failStreak >= FAIL_HARD) c.mark = 2;
+    else if (c.failStreak >= FAIL_WARN) c.mark = 1;
+    c.ease = Math.max(1.3, c.ease - 0.2);
+    c.interval = 0;
+    c.stage = 1;
+    c.due = now + 10 * 60000;
+  } else if (g === 'image') {
+    c.failStreak = 0;
+    c.stage = c.stage >= 3 ? 2 : Math.max(1, c.stage);
+    c.interval = c.interval === 0 ? 1 : Math.max(1, Math.round(c.interval * Math.max(1.25, c.ease - 0.7)));
+    c.due = now + c.interval * DAY;
+  } else {
+    // a clean unaided recall walks the mark back: !! -> ! -> none
+    c.failStreak = 0;
+    c.mark = Math.max(0, (c.mark || 0) - 1);
+    c.stage = Math.min(3, Math.max(2, c.stage + 1));
+    c.ease = Math.min(3.2, c.ease + 0.06);
+    c.interval = c.interval === 0 ? 3 : Math.max(2, Math.round(c.interval * c.ease));
+    c.due = now + c.interval * DAY;
+  }
+  save();
+}
+
+const isNew = c => c.reps === 0;
+const dueCards = () => db.cards.filter(c => !isNew(c) && c.due <= Date.now());
+const newCards = () => db.cards.filter(isNew);
+
+function buildQueue() {
+  const due = dueCards().sort((a, b) => ((b.mark || 0) - (a.mark || 0)) || (a.due - b.due));
+  const fresh = newCards().slice(0, NEW_PER_SESSION);
+  return due.concat(fresh).slice(0, SESSION_MAX);
+}
+
+/* ───────────── helpers ───────────── */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m =>
+  ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[m]);
+
+/* Only http(s) reaches an <img src>. Escaping already blocks attribute
+   break-out; this blocks the scheme itself, which matters once leaderboard
+   photo URLs start arriving from a server rather than from Telegram. */
+const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+
+/* JSON.parse turns a literal "__proto__" key into an *own* property, and
+   Object.assign copies it with [[Set]] — which fires the prototype setter.
+   Everything parsed from disk or from a user's file goes through this first. */
+const BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
+function plain(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
+  const out = {};
+  for (const k in o) {
+    if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+    if (BAD_KEYS.indexOf(k) >= 0) continue;
+    out[k] = o[k];
+  }
+  return out;
+}
+const clampInt = (v, lo, hi, dflt) => {
+  const n = Math.floor(Number(v));
+  return isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+};
+const clampStr = (v, max) => String(v == null ? '' : v).slice(0, max);
+
+let toastTimer;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+function confirmAsk(msg, cb) {
+  if (tg && atLeast('6.2') && tg.showConfirm) tg.showConfirm(msg, ok => ok && cb());
+  else if (window.confirm(msg)) cb();
+}
+
+/* animate a number rather than snapping it */
+function countTo(el, to, dur) {
+  const from = parseInt(el.textContent, 10) || 0;
+  if (from === to || reduceMotion) { el.textContent = to; return; }
+  const t0 = performance.now();
+  const step = now => {
+    const p = Math.min(1, (now - t0) / (dur || 620));
+    el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/* ---------- avatars ---------- */
+function initialsOf(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const a = Array.from(parts[0])[0] || '';
+  const b = parts.length > 1 ? (Array.from(parts[1])[0] || '') : '';
+  return (a + b).toLocaleUpperCase();
+}
+/* stable hash -> the same name always lands on the same tint */
+function tintOf(key) {
+  const s = String(key || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h) % 5;
+}
+function avatarHTML(name, photo, extra) {
+  const src = safeUrl(photo);
+  return '<span class="av av-t' + tintOf(name) + (extra ? ' ' + extra : '') + '">' +
+    (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : '') +
+    '<span class="av-ini">' + esc(initialsOf(name)) + '</span></span>';
+}
+function paintAvatar(el, name, photo) {
+  const src = safeUrl(photo);
+  el.className = 'av av-t' + tintOf(name) + (el.classList.contains('av-lg') ? ' av-lg' : '');
+  el.innerHTML = (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : '') +
+    '<span class="av-ini">' + esc(initialsOf(name)) + '</span>';
+}
+/* error doesn't bubble, so catch it in the capture phase and drop the broken
+   <img> — the initials underneath become visible again */
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (img && img.tagName === 'IMG' && img.parentElement &&
+      img.parentElement.classList.contains('av')) img.remove();
+}, true);
+
+/* replay a CSS animation that may already be on the element */
+function restart(el, cls) {
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+/* ───────────── router ───────────── */
+const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import', 'review', 'done'];
+let current = 'home';
+
+function go(name) {
+  // Import has no tab of its own — it lives under Add and keeps that tab lit
+  const navName = name === 'import' ? 'add' : name;
+  const from = ORDER.indexOf(current === 'import' ? 'add' : current), to = ORDER.indexOf(navName);
+  document.body.dataset.dir = (from >= 0 && to >= 0 && from !== to)
+    ? (to > from ? 'fwd' : 'back') : '';
+
+  current = name;
+  SCREENS.forEach(s => { $('screen-' + s).hidden = (s !== name); });
+
+  const inSession = (name === 'review' || name === 'done');
+  $('nav').classList.toggle('hidden', inSession);
+  document.body.classList.toggle('session', inSession);
+  document.querySelectorAll('.nav-i').forEach(b =>
+    b.classList.toggle('is-on', b.dataset.goto === navName));
+  movePill(navName);
+
+  if (tg && tg.BackButton) {
+    try {
+      if (inSession || editingId || name === 'import') tg.BackButton.show();
+      else tg.BackButton.hide();
+    } catch (e) {}
+  }
+
+  if (name === 'home') renderHome();
+  if (name === 'deck') renderDeck();
+  if (name === 'add') $('next-seq').textContent = '#' + (db.nextSeq || 1);
+  if (name === 'import') impEnter();
+  if (name === 'board') renderBoard();
+  if (name === 'settings') renderSettings();
+  window.scrollTo(0, 0);
+}
+
+function movePill(name) {
+  const pill = $('nav-pill');
+  const it = document.querySelectorAll('.nav-i')[ORDER.indexOf(name)];
+  if (!it) { pill.style.opacity = '0'; return; }
+  pill.style.opacity = '1';
+  pill.style.width = Math.max(0, it.offsetWidth - 10) + 'px';
+  pill.style.setProperty('--pill-x', (it.offsetLeft + 5) + 'px');
+}
+window.addEventListener('resize', () => movePill(current));
+
+/* ───────────── home ───────────── */
+function renderHome() {
+  const due = dueCards().length;
+  const fresh = newCards().length;
+  const total = db.cards.length;
+
+  countTo($('st-due'), due);
+  countTo($('st-new'), fresh);
+  countTo($('st-total'), total);
+  $('st-due').parentElement.classList.toggle('has', due > 0);
+
+  const c1 = db.cards.filter(c => c.stage === 1).length;
+  const c2 = db.cards.filter(c => c.stage === 2).length;
+  const c3 = db.cards.filter(c => c.stage === 3).length;
+  const pct = total ? Math.round((c2 * 0.5 + c3) / total * 100) : 0;
+
+  $('mastery-pct').textContent = pct + '%';
+  $('bar').setAttribute('aria-valuenow', pct);
+  // let the bar paint at 0 first so the spring is visible
+  requestAnimationFrame(() => {
+    $('seg1').style.width = total ? (c1 / total * 100) + '%' : '0';
+    $('seg2').style.width = total ? (c2 / total * 100) + '%' : '0';
+    $('seg3').style.width = total ? (c3 / total * 100) + '%' : '0';
+  });
+
+  const alive = db.lastDay === dayKey(Date.now()) || db.lastDay === dayKey(Date.now() - DAY);
+  countTo($('streak-n'), alive ? (db.streak || 0) : 0);
+  $('btn-streak').classList.toggle('lit', alive && (db.streak || 0) > 0);
+
+  const n = Math.min(due + Math.min(fresh, NEW_PER_SESSION), SESSION_MAX);
+  $('btn-start').disabled = n === 0;
+  $('cta-sub').textContent = n === 0
+    ? (total === 0 ? t('ctaEmpty') : t('ctaDone'))
+    : t('ctaToday', { n: n });
+}
+
+/* ───────────── deck ───────────── */
+let activeBox = 'learn';
+const DECK_PAGE = 60;      // an imported deck can hold thousands; paint a page
+let deckShown = DECK_PAGE;
+
+function renderDeck() {
+  const q = $('q').value.trim().toLowerCase();
+
+  const counts = { learn: 0, done: 0, hard: 0 };
+  db.cards.forEach(c => { counts[boxOf(c)]++; });
+  $('box-n-learn').textContent = counts.learn;
+  $('box-n-done').textContent = counts.done;
+  $('box-n-hard').textContent = counts.hard;
+  document.querySelectorAll('.box-tab').forEach(b => {
+    const on = b.dataset.box === activeBox;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-selected', String(on));
+    b.classList.toggle('has', b.dataset.box === 'hard' && counts.hard > 0);
+  });
+
+  const list = db.cards
+    .filter(c => boxOf(c) === activeBox)
+    .filter(c => !q ||
+      c.korean.toLowerCase().includes(q) ||
+      c.translation.toLowerCase().includes(q) ||
+      (c.romanization || '').toLowerCase().includes(q) ||
+      (c.harmonization || '').toLowerCase().includes(q))
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  $('deck-count').textContent = db.cards.length;
+  const wrap = $('deck-list');
+  const boxEmpty = { learn: 'boxEmptyLearn', done: 'boxEmptyDone', hard: 'boxEmptyHard' };
+  const noneInBox = !list.length && !q;
+  $('deck-empty').hidden = !noneInBox;
+  $('deck-empty-sub').textContent = db.cards.length
+    ? t(boxEmpty[activeBox]) : t('emptySub');
+  $('deck-empty').querySelector('.empty-title').textContent =
+    db.cards.length ? t('box' + activeBox.charAt(0).toUpperCase() + activeBox.slice(1)) : t('emptyTitle');
+  $('deck-empty').querySelector('.btn').hidden = db.cards.length > 0;
+  if (noneInBox) { wrap.innerHTML = ''; return; }
+
+  if (db.cards.length && !list.length) {
+    wrap.innerHTML = '<p class="empty-sub empty-note">' + esc(t('notFound')) + '</p>';
+    return;
+  }
+
+  const page = list.slice(0, deckShown);
+  wrap.innerHTML = page.map((c) => `
+    <div class="row" data-id="${esc(c.id)}">
+      <button type="button" class="row-main" data-act="edit">
+        <div class="row-ko" lang="ko">${esc(c.korean)}</div>
+        <div class="row-uz">${esc(c.translation)}${c.harmonization ? ' · ' + esc(c.harmonization) : ''}</div>
+      </button>
+      <div class="row-side">
+        <span class="row-no tnum">#${esc(c.seq || '?')}</span>
+        ${c.mark ? '<span class="row-mark" title="' + esc(t(c.mark >= 2 ? 'markHard' : 'markWarn')) + '">' + (c.mark >= 2 ? '!!' : '!') + '</span>' : ''}
+        <span class="chip chip-${c.stage}">${esc(stageName(c.stage))}</span>
+        <button type="button" class="row-del" data-act="del" aria-label="${esc(t('delAria', { w: c.korean }))}">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
+        </button>
+      </div>
+    </div>`).join('') + (list.length > page.length
+      ? `<button type="button" class="btn btn-ghost btn-more" id="deck-more">` +
+        esc(t('impMore')) + ' · ' +
+        esc(t('impShowing', { a: page.length, b: list.length })) + `</button>`
+      : '');
+  stagger(wrap.querySelectorAll('.row'), 32, 320);
+}
+
+/* Animation delays are written through the CSSOM rather than a style="" in the
+   markup: inline style attributes would force 'unsafe-inline' into the CSP. */
+function stagger(nodes, step, cap) {
+  for (let i = 0; i < nodes.length; i++) {
+    nodes[i].style.animationDelay = Math.min(i * step, cap) + 'ms';
+  }
+}
+
+$('q').addEventListener('input', () => { deckShown = DECK_PAGE; renderDeck(); });
+$('boxes').addEventListener('click', e => {
+  const b = e.target.closest('[data-box]');
+  if (!b || b.dataset.box === activeBox) return;
+  activeBox = b.dataset.box;
+  deckShown = DECK_PAGE;
+  haptic('select');
+  renderDeck();
+});
+
+$('deck-list').addEventListener('click', e => {
+  if (e.target.closest('#deck-more')) {
+    deckShown += DECK_PAGE * 2; haptic('select'); renderDeck(); return;
+  }
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return;
+  const id = btn.closest('.row').dataset.id;
+  const card = db.cards.find(c => c.id === id);
+  if (!card) return;
+
+  if (btn.dataset.act === 'edit') { haptic('select'); openEdit(card); return; }
+
+  confirmAsk(t('confirmDel', { w: card.korean }), () => {
+    const row = document.querySelector('.row[data-id="' + CSS.escape(id) + '"]');
+    haptic('notify', 'warning');
+    const drop = () => {
+      db.cards = db.cards.filter(c => c.id !== id);
+      save(); renderDeck();
+      toast(t('tDeleted'));
+    };
+    if (row && !reduceMotion) { row.classList.add('removing'); setTimeout(drop, 210); }
+    else drop();
+  });
+});
+
+/* ───────────── add / edit ───────────── */
+let editingId = null;
+
+function openEdit(card) {
+  editingId = card.id;
+  $('add-title').textContent = t('addEdit');
+  $('btn-cancel').hidden = false;
+  $('f-korean').value = card.korean;
+  $('f-rom').value = card.romanization || '';
+  $('f-uz').value = card.translation;
+  $('f-harm').value = card.harmonization || '';
+  $('f-scene').value = card.scene || '';
+  /* a word that already carries a mnemonic opens with it in view — you cannot
+     edit what you cannot see. The saved preference is left alone. */
+  setTog(!!(card.harmonization || card.scene) || db.togOpen !== false, false);
+  clearErrors();
+  go('add');
+}
+
+function resetForm() {
+  editingId = null;
+  $('add-title').textContent = t('addNew');
+  $('btn-cancel').hidden = true;
+  $('form-add').reset();
+  setTog(db.togOpen !== false, false);   // back to however the user left it
+  clearErrors();
+}
+
+/* ---------- the mnemonic block folds ----------
+   Collapsed is a purely visual state: the inputs stay in the form and still
+   save, so folding it can never lose what someone already typed. */
+function setTog(open, animate) {
+  const b = $('tog-block');
+  if (!animate) b.classList.add('no-anim');
+  b.classList.toggle('collapsed', !open);
+  $('tog-head').setAttribute('aria-expanded', String(open));
+  $('tog-body').inert = !open;           // keeps tab focus out of the fold
+  if (!animate) { void b.offsetWidth; b.classList.remove('no-anim'); }
+  markTog();
+}
+/* a folded block that still holds text shows a dot, so nothing hides silently */
+function markTog() {
+  $('tog-dot').classList.toggle('on',
+    !!($('f-harm').value.trim() || $('f-scene').value.trim()));
+}
+
+function clearErrors() {
+  ['korean', 'uz'].forEach(k => {
+    $('e-' + k).hidden = true;
+    $('f-' + k).closest('.field').classList.remove('invalid');
+  });
+}
+function setError(k, msg) {
+  const e = $('e-' + k);
+  e.textContent = msg; e.hidden = false;
+  const f = $('f-' + k).closest('.field');
+  f.classList.remove('invalid'); void f.offsetWidth; f.classList.add('invalid');
+}
+
+$('form-add').addEventListener('submit', e => {
+  e.preventDefault();
+  clearErrors();
+
+  const korean = $('f-korean').value.trim();
+  const translation = $('f-uz').value.trim();
+  let bad = null;
+
+  if (!translation) { setError('uz', t('errUz')); bad = 'f-uz'; }
+  if (!korean) { setError('korean', t('errKorean')); bad = 'f-korean'; }
+  if (bad) { $(bad).focus(); haptic('notify', 'error'); return; }
+
+  const data = {
+    korean: korean,
+    romanization: $('f-rom').value.trim(),
+    translation: translation,
+    harmonization: $('f-harm').value.trim(),
+    scene: $('f-scene').value.trim()
+  };
+
+  if (editingId) {
+    const c = db.cards.find(x => x.id === editingId);
+    if (c) Object.assign(c, data);
+    save(); resetForm();
+    haptic('notify', 'success');
+    toast(t('tSaved'));
+    go('deck');
+  } else {
+    db.cards.unshift(newCard(data));
+    save(); resetForm();
+    haptic('notify', 'success');
+    toast(t('tAdded'));
+    $('f-korean').focus();
+  }
+});
+
+$('btn-cancel').addEventListener('click', () => { resetForm(); go('deck'); });
+
+$('tog-head').addEventListener('click', () => {
+  const open = $('tog-block').classList.contains('collapsed');
+  haptic('select');
+  setTog(open, true);
+  db.togOpen = open; save();
+});
+$('f-harm').addEventListener('input', markTog);
+$('f-scene').addEventListener('input', markTog);
+
+/* ══════════════════════════════════════════════
+   REVIEW SESSION
+   ══════════════════════════════════════════════ */
+let queue = [], idx = 0, flipped = false, busy = false, flipGuard = 0;
+let stats = { total: 0, direct: 0, startedAt: 0 };
+
+const cardInner = $('card-inner');
+const cardTilt = $('card-tilt');
+const cardLift = $('card-lift');
+const deckEl = $('deck');
+const faceBack = $('face-back');
+
+function startSession() {
+  queue = buildQueue();
+  if (!queue.length) { toast(t('tNothing')); return; }
+  idx = 0;
+  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  go('review');
+  showCard(true);
+}
+
+function showCard(first) {
+  const c = queue[idx];
+  if (!c) return finishSession();
+
+  // reset the flip with no visible motion
+  resetTilt(true);
+  cardLift.classList.remove('flipping', 'out-up', 'out-down');
+  faceBack.classList.remove('reveal');
+  const prev = cardInner.style.transition;
+  cardInner.style.transition = 'none';
+  cardInner.classList.remove('flipped');
+  void cardInner.offsetWidth;
+  cardInner.style.transition = prev || '';
+  flipped = false;
+
+  $('face-front').removeAttribute('inert');
+  faceBack.setAttribute('inert', '');
+
+  $('c-korean').textContent = c.korean;
+  $('b-korean').textContent = c.korean;
+  $('b-rom').textContent = c.romanization || '';
+  $('b-rom').style.display = c.romanization ? '' : 'none';
+  $('b-uz').textContent = c.translation;
+  $('tag-front').textContent = stageName(c.stage);
+  $('card-no').textContent = c.seq || '';
+  $('card-no-b').textContent = c.seq || '';
+  const mk = $('card-mark');
+  mk.hidden = !c.mark;
+  if (c.mark) {
+    mk.textContent = c.mark >= 2 ? '!!' : '!';
+    mk.classList.toggle('hard', c.mark >= 2);
+    mk.setAttribute('aria-label', t(c.mark >= 2 ? 'markHard' : 'markWarn'));
+    restart(mk, 'card-mark');
+  }
+
+  // scaffold decay: mustaqil/avtomatik bosqichda obraz yopiq turadi
+  const hasMnem = !!(c.harmonization || c.scene);
+  $('b-harm').textContent = c.harmonization || '';
+  $('b-harm').style.display = c.harmonization ? '' : 'none';
+  $('b-scene').textContent = hasMnem ? (c.scene || '') : t('noImg');
+  $('b-scene').style.display = (hasMnem && !c.scene) ? 'none' : '';
+  $('b-scene').classList.toggle('mnem-empty', !hasMnem);
+  setMnem(hasMnem ? c.stage < 2 : true);
+
+  revealGrade(false);
+
+  // how much of the stack is still behind this card
+  const left = queue.length - idx - 1;
+  deckEl.classList.toggle('last-1', left === 1);
+  deckEl.classList.toggle('last-0', left <= 0);
+
+  $('rv-count').textContent = (idx + 1) + '/' + queue.length;
+  $('rv-fill').style.width = (idx / queue.length * 100) + '%';
+  $('rv-fill').parentElement.setAttribute('aria-valuenow', Math.round(idx / queue.length * 100));
+
+  cardLift.classList.remove('in');
+  if (!first) void cardLift.offsetWidth;
+  cardLift.classList.add('in');
+}
+
+function setMnem(open) {
+  $('mnem').classList.toggle('collapsed', !open);
+  $('mnem-toggle').setAttribute('aria-expanded', String(open));
+  $('mnem-toggle-txt').textContent = open ? t('hideImg') : t('showImg');
+}
+
+/* ---------- pointer-tracked tilt ----------
+   The card leans *toward* the finger. rotateY must be negative on the right
+   so the touched edge comes forward; the reverse reads as pushing it away.
+   Rect is cached per gesture — reading it per move forces layout every frame. */
+const ptr = { down: false, id: null, rect: null, x0: 0, y0: 0, moved: 0, t0: 0,
+              raf: 0, ev: null, tx: 0, ty: 0, mx: 50, my: 50 };
+
+function writeTilt() {
+  ptr.raf = 0;
+  const r = ptr.rect;
+  if (!r || !r.width) return;
+  const px = Math.min(1, Math.max(0, (ptr.ev.x - r.left) / r.width)) - 0.5;
+  const py = Math.min(1, Math.max(0, (ptr.ev.y - r.top) / r.height)) - 0.5;
+  ptr.ty = -px * 2 * TILT_MAX;
+  ptr.tx = py * 2 * TILT_MAX;
+  const s = cardTilt.style;
+  s.setProperty('--tx', ptr.tx.toFixed(2) + 'deg');
+  s.setProperty('--ty', ptr.ty.toFixed(2) + 'deg');
+  // the back face is mirrored, so mirror the highlight with it
+  s.setProperty('--mx', ((flipped ? -px : px) * 100 + 50).toFixed(1) + '%');
+  s.setProperty('--my', (py * 100 + 50).toFixed(1) + '%');
+}
+/* coalesce to one style write per frame, newest event wins */
+function trackTo(cx, cy) {
+  ptr.ev = { x: cx, y: cy };
+  if (!ptr.raf) ptr.raf = requestAnimationFrame(writeTilt);
+}
+
+function resetTilt(instant) {
+  ptr.down = false; ptr.rect = null;
+  if (ptr.raf) { cancelAnimationFrame(ptr.raf); ptr.raf = 0; }
+  cardTilt.classList.remove('tracking');
+  if (instant) {
+    cardTilt.style.transition = 'none';
+    requestAnimationFrame(() => { cardTilt.style.transition = ''; });
+  }
+  ptr.tx = ptr.ty = 0;
+  const s = cardTilt.style;
+  s.setProperty('--tx', '0deg');
+  s.setProperty('--ty', '0deg');
+  s.setProperty('--ps', '1');
+  s.setProperty('--sheen-o', '0');
+  cardTilt.style.willChange = '';
+}
+
+cardInner.addEventListener('pointerdown', e => {
+  if (busy || reduceMotion || e.target.closest('.mnem-toggle')) return;
+  ptr.down = true; ptr.id = e.pointerId;
+  ptr.rect = cardInner.getBoundingClientRect();   // cached for the whole gesture
+  ptr.x0 = e.clientX; ptr.y0 = e.clientY; ptr.moved = 0;
+  ptr.t0 = performance.now();
+  cardTilt.style.willChange = 'transform';
+  cardTilt.classList.add('tracking');
+  cardTilt.style.setProperty('--ps', PRESS_SCALE);
+  cardTilt.style.setProperty('--sheen-o', '1');
+  try { cardInner.setPointerCapture(e.pointerId); } catch (err) {}
+  trackTo(e.clientX, e.clientY);
+});
+
+cardInner.addEventListener('pointermove', e => {
+  if (!ptr.down || e.pointerId !== ptr.id) return;
+  ptr.moved = Math.max(ptr.moved, Math.hypot(e.clientX - ptr.x0, e.clientY - ptr.y0));
+  trackTo(e.clientX, e.clientY);
+});
+
+function releasePointer(e, flip) {
+  if (!ptr.down || (e && e.pointerId !== ptr.id)) return;
+  const quick = performance.now() - ptr.t0 < 900;
+  const tapped = ptr.moved < TAP_SLOP && quick;
+  resetTilt(false);
+  if (flip && tapped) doFlip(!flipped);
+}
+cardInner.addEventListener('pointerup', e => releasePointer(e, true));
+cardInner.addEventListener('pointercancel', e => releasePointer(e, false));
+
+/* pointer events cover mouse+touch; this is the keyboard and no-pointer path */
+cardInner.addEventListener('click', e => {
+  if (e.target.closest('.mnem-toggle')) return;
+  if (reduceMotion || !e.detail) doFlip(!flipped);   // detail 0 = synthetic (keyboard)
+});
+cardInner.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); doFlip(!flipped); }
+});
+
+/* ---------- the flip ---------- */
+function doFlip(toBack) {
+  if (busy) return;
+  busy = true;
+  flipped = toBack;
+
+  cardInner.classList.toggle('flipped', toBack);
+  cardLift.classList.remove('in');   // don't let the entrance fight the flip lift
+  restart(cardLift, 'flipping');
+  haptic('impact', 'light');
+
+  if (toBack) {
+    faceBack.classList.remove('reveal');
+    setTimeout(() => { if (flipped) restart(faceBack, 'reveal'); }, reduceMotion ? 0 : 165);
+    setTimeout(() => { if (flipped) revealGrade(true); }, reduceMotion ? 0 : 230);
+  } else {
+    faceBack.classList.remove('reveal');
+    revealGrade(false);
+  }
+
+  // hand hit-testing over at the halfway point
+  clearTimeout(flipGuard);
+  flipGuard = setTimeout(() => {
+    $('face-front').toggleAttribute('inert', flipped);
+    faceBack.toggleAttribute('inert', !flipped);
+    busy = false;                 // interruptible: a second tap reverses mid-settle
+  }, reduceMotion ? 0 : 150);
+}
+
+function revealGrade(show) {
+  $('grade').classList.toggle('show', show);
+  $('flip-cta').classList.toggle('hide', show);
+}
+
+/* ---------- grading ---------- */
+function gradeCard(g) {
+  if (busy) return;
+  const c = queue[idx];
+  if (!c) return;
+
+  applyGrade(c, g);
+  touchStreak();
+  stats.total++;
+  if (g === 'direct') stats.direct++;
+  haptic('impact', g === 'fail' ? 'rigid' : 'medium');
+
+  const btn = document.querySelector('.g[data-g="' + g + '"]');
+  if (btn && !reduceMotion) restart(btn, 'chosen');
+
+  // eslay olmagan so'z shu mashq ichida yana qaytadi
+  if (g === 'fail' && queue.length < SESSION_MAX + 6) queue.push(c);
+
+  busy = true;
+  resetTilt(true);
+  cardLift.classList.remove('in', 'flipping');
+  cardLift.classList.add(g === 'fail' ? 'out-down' : 'out-up');
+  deckEl.classList.add('promote');   // the stack steps forward as the card leaves
+
+  const advance = () => {
+    idx++;
+    // snap the ghosts back while they're hidden under the incoming card
+    deckEl.classList.add('no-anim');
+    deckEl.classList.remove('promote');
+    void deckEl.offsetWidth;
+    deckEl.classList.remove('no-anim');
+    busy = false;
+    showCard(false);
+  };
+  if (reduceMotion) advance(); else setTimeout(advance, 210);
+}
+
+function fireBurst(id) {
+  const b = $(id || 'burst');
+  b.innerHTML = '';
+  if (reduceMotion) return;
+  const tones = ['var(--accent)', 'var(--accent-soft)', 'var(--text)'];
+  for (let i = 0; i < 14; i++) {
+    const s = document.createElement('i');
+    const a = (i / 14) * Math.PI * 2 + 0.35;
+    const d = 74 + (i % 4) * 24;
+    s.style.setProperty('--bx', (Math.cos(a) * d).toFixed(1) + 'px');
+    s.style.setProperty('--by', (Math.sin(a) * d).toFixed(1) + 'px');
+    s.style.setProperty('--br', (i % 2 ? 200 : -200) + 'deg');
+    s.style.background = tones[i % 3];
+    s.style.animationDelay = (i * 13) + 'ms';
+    b.appendChild(s);
+  }
+}
+
+function finishSession() {
+  const mins = Math.max(1, Math.round((Date.now() - stats.startedAt) / 60000));
+  $('done-sub').textContent = stats.direct >= stats.total * 0.6
+    ? t('doneGood') : t('doneOk');
+  haptic('notify', 'success');
+  go('done');
+  $('d-total').textContent = '0';
+  $('d-direct').textContent = '0';
+  $('d-time').textContent = mins + 'm';
+  fireBurst('burst');
+  setTimeout(() => {
+    countTo($('d-total'), stats.total);
+    countTo($('d-direct'), stats.direct);
+  }, 340);
+}
+
+function quitSession() {
+  if (stats.total > 0) finishSession();
+  else go('home');
+}
+
+/* ───────────── review events ───────────── */
+$('btn-start').addEventListener('click', startSession);
+$('btn-flip').addEventListener('click', () => doFlip(true));
+$('btn-quit').addEventListener('click', quitSession);
+$('btn-done').addEventListener('click', () => go('home'));
+
+$('mnem-toggle').addEventListener('click', e => {
+  e.stopPropagation();
+  haptic('select');
+  setMnem($('mnem').classList.contains('collapsed'));
+});
+$('mnem-toggle').addEventListener('pointerdown', e => e.stopPropagation());
+
+$('grade').addEventListener('click', e => {
+  const b = e.target.closest('[data-g]');
+  if (b) gradeCard(b.dataset.g);
+});
+
+/* keyboard: space to flip, 1/2/3 to grade */
+document.addEventListener('keydown', e => {
+  if (current !== 'review') return;
+  if (e.target.matches('input,textarea')) return;
+  if (!flipped && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); doFlip(true); return; }
+  if (flipped) {
+    if (e.key === '1') gradeCard('fail');
+    if (e.key === '2') gradeCard('image');
+    if (e.key === '3') gradeCard('direct');
+  }
+});
+
+/* ───────────── nav ───────────── */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-goto]');
+  if (!b) return;
+  if (b.dataset.goto === 'add' && editingId) resetForm();
+  haptic('select');
+  go(b.dataset.goto);
+});
+
+/* ═══════════════ DAILY STREAK ═══════════════ */
+const dayKey = ts => { const d = new Date(ts); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+
+function touchStreak() {
+  const today = dayKey(Date.now());
+  if (db.lastDay === today) return;             // already counted today
+  db.streak = (db.lastDay === dayKey(Date.now() - DAY)) ? (db.streak || 0) + 1 : 1;
+  db.lastDay = today;
+  save();
+}
+
+/* ═══════════════ POMODORO ═══════════════
+   Driven off wall-clock end times, not a counted-down integer — background
+   tabs throttle timers, so anything counting ticks drifts badly.
+   ═══════════════════════════════════════ */
+const RING = 326.7;   // 2πr for r=52 in the dial svg
+let pom = { phase: 'focus', running: false, endAt: 0, left: 0, tick: 0 };
+
+const focusMs = () => (db.focusMin || 25) * 60000;
+const restMs  = () => (db.restMin  || 5)  * 60000;
+const phaseMs = () => pom.phase === 'focus' ? focusMs() : restMs();
+/* pom.left is the raw paused remainder (0 = untouched); idle should read as a
+   full phase, not 00:00, so fill it in here rather than in the stored state */
+const pomLeft = () => pom.running ? Math.max(0, pom.endAt - Date.now())
+                                  : (pom.left > 0 ? pom.left : phaseMs());
+const mmss = ms => {
+  const s = Math.ceil(ms / 1000);
+  return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+};
+
+/* a soft bell built from oscillators — no audio files, and deliberately
+   gentle: a harsh alarm makes people dread the timer */
+let actx = null;
+function audioReady() {
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  } catch (e) { actx = null; }
+}
+function chime(rising) {
+  audioReady();
+  if (!actx) return;
+  const notes = rising ? [523.25, 659.25, 783.99] : [659.25, 523.25];  // C-E-G up, E-C down
+  notes.forEach((f, i) => {
+    const t0 = actx.currentTime + i * 0.17;
+    const mk = (freq, peak, dur) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(peak, t0 + 0.014);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.05);
+    };
+    mk(f, 0.15, 1.5);
+    mk(f * 2.01, 0.045, 0.8);   // a second partial reads as a bell, not a beep
+  });
+}
+
+function pomRender() {
+  const ms = pomLeft(), total = phaseMs();
+  const txt = mmss(ms);
+  $('pom-time').textContent = txt;
+  $('pom-phase').textContent = pom.phase === 'focus' ? t('pomFocus') : t('pomBreak');
+  $('pom-prog').style.strokeDashoffset = (RING * (total ? 1 - ms / total : 0)).toFixed(1);
+  $('pom-prog').classList.toggle('rest', pom.phase === 'rest');
+  $('pom-toggle').textContent = pom.running ? t('pomPause')
+    : (ms > 0 && ms < total ? t('pomResume') : t('pomStart'));
+  $('pom-count').textContent = db.pomCount ? db.pomCount + ' × ' + t('pomFocus') : '';
+
+  const mini = $('timer-mini'), rv = $('rv-timer');
+  mini.hidden = !pom.running; mini.textContent = txt;
+  rv.hidden = !pom.running;   rv.textContent = txt;
+  rv.classList.toggle('rest', pom.phase === 'rest');
+  $('btn-timer').classList.toggle('running', pom.running);
+}
+
+function pomLoop() {
+  pomRender();
+  if (!pom.running) return;
+  if (pomLeft() <= 0) return pomComplete();
+  pom.tick = setTimeout(pomLoop, 250);
+}
+
+function pomStart() {
+  if (pom.running) return;
+  audioReady();                                   // the tap is our autoplay gesture
+  pom.endAt = Date.now() + (pom.left > 0 ? pom.left : phaseMs());
+  pom.running = true;
+  haptic('impact', 'medium');
+  pomLoop();
+}
+function pomPause() {
+  if (!pom.running) return;
+  pom.left = pomLeft();
+  pom.running = false;
+  clearTimeout(pom.tick);
+  haptic('select');
+  pomRender();
+}
+function pomReset() {
+  pom.running = false; clearTimeout(pom.tick);
+  pom.phase = 'focus'; pom.left = 0;
+  haptic('select');
+  pomRender();
+}
+
+function pomComplete() {
+  pom.running = false; clearTimeout(pom.tick);
+  const wasFocus = pom.phase === 'focus';
+  if (wasFocus) { db.pomCount = (db.pomCount || 0) + 1; save(); }
+  pom.phase = wasFocus ? 'rest' : 'focus';
+  pom.left = 0;
+  chime(wasFocus);
+  haptic('notify', 'success');
+  pomRender();
+  showPomOver(wasFocus);
+}
+
+function pomMsg(n) {
+  if (n === 1) return t('pomM1');
+  if (n === 2) return t('pomM2');
+  if (n === 3) return t('pomM3');
+  if (n === 4) return t('pomM4');
+  return t('pomMore', { n: n });
+}
+
+function showPomOver(afterFocus) {
+  closeSheet('pom-sheet');
+  $('pom-over-title').textContent = afterFocus ? t('pomDoneTitle') : t('pomBreakTitle');
+  $('pom-over-sub').textContent = afterFocus ? pomMsg(db.pomCount || 1) : t('pomBreakSub');
+  $('pom-over-time').hidden = !afterFocus;
+  $('pom-over-time').textContent = mmss(restMs());
+  $('pom-over-skip').hidden = !afterFocus;
+  $('pom-over-ok').textContent = afterFocus ? t('pomRestNow') : t('pomBackToWork');
+  const o = $('pom-over');
+  o.hidden = false;
+  requestAnimationFrame(() => o.classList.add('open'));
+  fireBurst('pom-burst');
+}
+function hidePomOver() {
+  const o = $('pom-over');
+  o.classList.remove('open');
+  setTimeout(() => { o.hidden = true; }, reduceMotion ? 0 : 280);
+}
+
+$('btn-timer').addEventListener('click', () => openSheet('pom-sheet'));
+$('rv-timer').addEventListener('click', () => openSheet('pom-sheet'));
+$('pom-scrim').addEventListener('click', () => closeSheet('pom-sheet'));
+$('pom-toggle').addEventListener('click', () => pom.running ? pomPause() : pomStart());
+$('pom-reset').addEventListener('click', pomReset);
+$('pom-over-ok').addEventListener('click', () => { hidePomOver(); pomStart(); });
+$('pom-over-skip').addEventListener('click', () => {
+  hidePomOver();
+  pom.phase = 'focus'; pom.left = 0;   // skip the break, straight back to work
+  pomStart();
+});
+/* a throttled tab wakes up behind — resync the moment it comes back */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !pom.running) return;
+  if (pomLeft() <= 0) pomComplete(); else pomRender();
+});
+
+/* ═══════════════ LEADERBOARD ═══════════════
+   Ranking people against each other needs a server; everything else in this
+   app is local-first. Your own row is real, the list below stays honestly
+   empty until renderBoardList() is handed rows.
+   ═══════════════════════════════════════════ */
+function renderBoard() {
+  const learned = db.cards.filter(c => c.stage >= 2).length;
+  // with no name set the heading would just repeat the "You" tag below it
+  const who = db.name || userName;
+  $('you-name').textContent = who || t('boardYou');
+  $('you-name').nextElementSibling.hidden = !who;
+  paintAvatar($('you-av'), who || t('boardYou'), userPhoto);
+  $('you-rank').textContent = '\u2014';       // no server, so no rank yet
+  countTo($('you-learned'), learned);
+  countTo($('you-streak'), db.streak || 0);
+  countTo($('you-total'), db.cards.length);
+  renderBoardList(boardRows);
+}
+
+/* The whole backend seam: assign boardRows = [{name, learned}] from a fetch
+   and call renderBoard(). Nothing else needs to change. */
+let boardRows = null;
+function renderBoardList(rows) {
+  const wrap = $('board-list');
+  const has = !!(rows && rows.length);
+  $('board-empty').hidden = has;
+  if (!has) { wrap.innerHTML = ''; return; }
+  wrap.innerHTML = rows.map((r, i) => `
+    <div class="board-row">
+      <span class="board-rank tnum">${i + 1}</span>
+      ${avatarHTML(r.name, r.photo)}
+      <span class="board-name">${esc(r.name)}</span>
+      <span class="board-score tnum">${esc(String(r.learned))}</span>
+    </div>`).join('');
+  stagger(wrap.querySelectorAll('.board-row'), 30, 300);
+}
+
+/* ═══════════════ SETTINGS ═══════════════ */
+function renderSettings() {
+  $('f-name').value = db.name || userName || '';
+  paintAvatar($('set-av'), db.name || userName || '?', userPhoto);
+  $('lang-now').textContent = I.NAMES[lang];
+  const theme = document.documentElement.getAttribute('data-theme');
+  document.querySelectorAll('#seg-theme button').forEach(b =>
+    b.classList.toggle('on', b.dataset.themeSet === theme));
+  document.querySelectorAll('#seg-focus button').forEach(b =>
+    b.classList.toggle('on', +b.dataset.focus === (db.focusMin || 25)));
+  document.querySelectorAll('#seg-rest button').forEach(b =>
+    b.classList.toggle('on', +b.dataset.rest === (db.restMin || 5)));
+}
+
+$('btn-name').addEventListener('click', () => {
+  db.name = $('f-name').value.trim().slice(0, 24);
+  userName = db.name;
+  save();
+  $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
+  paintAvatar($('set-av'), userName || '?', userPhoto);
+  haptic('notify', 'success');
+  toast(t('tNameSaved'));
+});
+
+$('seg-theme').addEventListener('click', e => {
+  const b = e.target.closest('[data-theme-set]');
+  if (!b) return;
+  db.theme = b.dataset.themeSet; save();
+  applyTheme(db.theme); renderSettings(); haptic('select');
+});
+$('seg-focus').addEventListener('click', e => {
+  const b = e.target.closest('[data-focus]');
+  if (!b) return;
+  db.focusMin = +b.dataset.focus; save();
+  if (!pom.running && pom.phase === 'focus') pom.left = 0;
+  renderSettings(); pomRender(); haptic('select');
+});
+$('seg-rest').addEventListener('click', e => {
+  const b = e.target.closest('[data-rest]');
+  if (!b) return;
+  db.restMin = +b.dataset.rest; save();
+  if (!pom.running && pom.phase === 'rest') pom.left = 0;
+  renderSettings(); pomRender(); haptic('select');
+});
+
+/* ---------- export ----------
+   <a download> is ignored outright by Telegram's iOS and Android WebViews:
+   the tap does nothing and click() does not throw, so the old code claimed
+   success every time and handed the user nothing. Each route below is either
+   verifiable or not attempted, and the toast says which one actually ran. */
+function backupName() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return 'koko-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.json';
+}
+
+function tryDownload(text, name) {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const el = document.createElement('a');
+    el.href = url; el.download = name; el.rel = 'noopener';
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    return true;
+  } catch (e) { return false; }
+}
+
+async function tryCopy(text) {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) {/* denied, or not a secure context */}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;top:-2000px;left:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch (e) { return false; }
+}
+
+async function exportBackup() {
+  let text;
+  try {
+    // pretty-printing is nice to read but triples a 17k-card file for nothing
+    text = JSON.stringify(
+      Object.assign({ app: 'koko', v: 1, savedAt: Date.now() }, db),
+      null, db.cards.length > 2000 ? 0 : 2);
+  } catch (e) { toast(t('tExpFail')); haptic('notify', 'error'); return; }
+
+  const name = backupName();
+  // the two clients where the anchor is known to be dead
+  const deadAnchor = inTelegram && (tg.platform === 'ios' || tg.platform === 'android');
+
+  let file = null;
+  try { file = new File([text], name, { type: 'application/json' }); } catch (e) {}
+  const shareable = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+
+  if (!deadAnchor && tryDownload(text, name)) { toast(t('tExported')); haptic('notify', 'success'); return; }
+
+  if (shareable) {
+    try {
+      await navigator.share({ files: [file], title: 'KOKO' });
+      toast(t('tExpShared')); haptic('notify', 'success'); return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;    // sheet dismissed: not a failure
+    }
+  }
+
+  if (await tryCopy(text)) { toast(t('tExpCopied')); haptic('notify', 'success'); return; }
+
+  // last resort on a locked-down WebView: still try the anchor rather than nothing
+  if (deadAnchor && tryDownload(text, name)) { toast(t('tExported')); return; }
+
+  toast(t('tExpFail'));
+  haptic('notify', 'error');
+}
+
+$('btn-export').addEventListener('click', exportBackup);
+
+$('btn-reset').addEventListener('click', () => {
+  confirmAsk(t('setResetConfirm'), () => {
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    location.reload();
+  });
+});
+
+/* ═══════════════ BULK IMPORT ═══════════════
+   People arrive with a file someone else made: a CSV out of Excel, a tab
+   export from Anki, a note full of "학교 - maktab" lines. None of them agree on
+   a separator, a column order, or an encoding, so the parser guesses and then
+   *shows its guess* before a single card is written.
+   ══════════════════════════════════════════════ */
+const IMP_MAX_ROWS = 20000;              // past this the tab, not the app, is the limit
+const IMP_MAX_BYTES = 8 * 1024 * 1024;
+const IMP_SAMPLE = 5;
+const HANGUL = /[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7A3]/;
+const IMP_ROLES = ['korean', 'translation', 'rom', 'harm', 'scene', 'skip'];
+const IMP_ROLE_KEY = {
+  korean: 'impRoleKo', translation: 'impRoleTr', rom: 'impRoleRom',
+  harm: 'impRoleHarm', scene: 'impRoleScene', skip: 'impRoleSkip'
+};
+const HEAD_WORDS = new RegExp('^(korean|korea|hangul|\ud55c\uad6d\uc5b4|\ub2e8\uc5b4|word|words|term|so.?z|koreys\\w*|' +
+  '\u0441\u043b\u043e\u0432\u043e|\u043a\u043e\u0440\u0435\u0439\u0441\u043a\\w*|translation|tarjima|ma.?no|\u043f\u0435\u0440\u0435\u0432\u043e\u0434|\u0437\u043d\u0430\u0447\u0435\u043d\u0438\u0435|meaning|\ub73b|english|uzbek|' +
+  'reading|pronunciation|talaffuz|romanization|\ubc1c\uc74c|back|front)$', 'i');
+
+let impRows = null;        // string[][], header already dropped
+let impMap = [];           // one role per column
+let impCut = 0;            // lines dropped by the row cap
+let impBatch = null;       // id of the last committed import, for undo
+let impBackup = null;      // a parsed KOKO backup, when that is what was handed to us
+let impLast = null;        // {n, a, b} of that import, so it survives a language change
+let impBusy = false;
+
+/* Excel on a Korean Windows still writes EUC-KR, and old Russian exports are
+   cp1251. Decode as UTF-8 first; a replacement char means it was something else. */
+function impDecode(buf) {
+  let s = new TextDecoder('utf-8').decode(buf);
+  if (s.indexOf('\uFFFD') >= 0) {
+    for (const enc of ['euc-kr', 'windows-1251', 'windows-1252']) {
+      try {
+        const alt = new TextDecoder(enc).decode(buf);
+        if (alt.indexOf('\uFFFD') < 0) { s = alt; break; }
+      } catch (e) {/* encoding not supported here */}
+    }
+  }
+  return s.replace(/^\uFEFF/, '');
+}
+
+/* RFC 4180 for single-character separators: "a,b" is one field, "" is a quote */
+function impParseQuoted(text, d) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch !== '"') { f += ch; }
+      else if (text[i + 1] === '"') { f += '"'; i++; }
+      else q = false;
+    } else if (ch === '"' && f === '') q = true;
+    else if (ch === d) { row.push(f); f = ''; }
+    else if (ch === '\n') { row.push(f); rows.push(row); row = []; f = ''; }
+    else if (ch !== '\r') f += ch;
+  }
+  row.push(f); rows.push(row);
+  return rows;
+}
+
+/* one line, quote-aware. The multi-line parser below is the real one; this is
+   for scoring candidates, where a quoted comma must not look like a column. */
+function impSplitLine(line, d) {
+  if (line.indexOf('"') < 0) return line.split(d);
+  const out = []; let f = '', q = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (q) {
+      if (ch !== '"') f += ch;
+      else if (line[i + 1] === '"') { f += '"'; i++; }
+      else q = false;
+    } else if (ch === '"' && f === '') q = true;
+    else if (ch === d) { out.push(f); f = ''; }
+    else f += ch;
+  }
+  out.push(f);
+  return out;
+}
+
+/* a cell may still arrive quoted from a path that did not parse quotes */
+function impUnquote(v) {
+  const s = String(v == null ? '' : v).trim();
+  return (s.length > 1 && s[0] === '"' && s[s.length - 1] === '"')
+    ? s.slice(1, -1).replace(/""/g, '"').trim() : s;
+}
+
+/* last resort: no separator at all, so cut where the Hangul run ends */
+function impSplitHangul(line) {
+  let a = -1, b = -1;
+  for (let i = 0; i < line.length; i++) {
+    if (HANGUL.test(line[i])) { if (a < 0) a = i; b = i; }
+  }
+  if (a < 0) return [line.trim()];
+  const ko = line.slice(a, b + 1).trim();
+  const rest = (line.slice(0, a) + ' ' + line.slice(b + 1))
+    .replace(/^[\s\-\u2013\u2014:,;|=.\d)(\]\[]+/, '')
+    .replace(/[\s\-\u2013\u2014:,;|=]+$/, '').trim();
+  return rest ? [ko, rest] : [ko];
+}
+
+const IMP_QUOTED = ['\t', ';', ','];      // the three that show up quoted in the wild
+const IMP_CAND = [
+  { id: 'tab',   ch: '\t' },
+  { id: 'semi',  ch: ';' },
+  { id: 'comma', ch: ',' },
+  { id: 'pipe',  ch: '|' },
+  { id: 'eq',    ch: '=' },
+  { id: 'dash',  re: /\s+[-\u2013\u2014]+\s+/ },
+  { id: 'colon', re: /\s*[:\uFF1A]\s+/ },
+  { id: 'gap',   re: /\s{2,}/ }
+];
+
+/* how well does this separator explain the file? coverage x consistency */
+function impScore(lines, split) {
+  let two = 0; const counts = {};
+  for (const l of lines) {
+    const f = split(l).map(s => s.trim()).filter(s => s !== '');
+    if (f.length >= 2) two++;
+    counts[f.length] = (counts[f.length] || 0) + 1;
+  }
+  let modal = 0, mc = 0;
+  for (const k in counts) if (counts[k] > mc) { mc = counts[k]; modal = +k; }
+  if (modal < 2) return 0;
+  return (two / lines.length) * (mc / lines.length);
+}
+
+function impSplitAll(text) {
+  const lines = text.split(/\r\n|\r|\n/).filter(l => l.trim() !== '');
+  if (!lines.length) return [];
+  const sample = lines.slice(0, 200);
+
+  let best = null, bestScore = 0.55;      // below this, nothing really fits
+  for (const c of IMP_CAND) {
+    const split = c.ch
+      ? (IMP_QUOTED.indexOf(c.ch) >= 0 ? (l => impSplitLine(l, c.ch)) : (l => l.split(c.ch)))
+      : (l => l.split(c.re));
+    const s = impScore(sample, split);
+    if (s > bestScore) { bestScore = s; best = c; }
+  }
+
+  let rows;
+  if (best && best.ch && IMP_QUOTED.indexOf(best.ch) >= 0) {
+    rows = impParseQuoted(text, best.ch).filter(r => r.some(v => v.trim() !== ''));
+  } else if (best) {
+    const split = best.ch ? (l => l.split(best.ch)) : (l => l.split(best.re));
+    rows = lines.map(split);
+  } else {
+    rows = lines.map(impSplitHangul);
+  }
+  return rows.map(r => r.map(v => impUnquote(v).slice(0, 300)));
+}
+
+/* the Korean column is the one actually holding Hangul — order varies by file */
+function impAutoMap(rows) {
+  const n = rows.reduce((m, r) => Math.max(m, r.length), 0);
+  const hang = [], fill = [];
+  for (let c = 0; c < n; c++) {
+    let h = 0, f = 0;
+    for (const r of rows) {
+      const v = r[c] || '';
+      if (v) { f++; if (HANGUL.test(v)) h++; }
+    }
+    hang.push(f ? h / f : 0);
+    fill.push(rows.length ? f / rows.length : 0);
+  }
+  const map = new Array(n).fill('skip');
+  let ko = -1, best = 0.5;
+  for (let c = 0; c < n; c++) if (fill[c] > 0.5 && hang[c] > best) { best = hang[c]; ko = c; }
+  if (ko < 0) ko = 0;                     // romanised-only file: assume column 1
+  map[ko] = 'korean';
+  let tr = -1;
+  for (let c = 0; c < n; c++) if (c !== ko && fill[c] > 0.5) { tr = c; break; }
+  if (tr < 0) for (let c = 0; c < n; c++) if (c !== ko) { tr = c; break; }
+  if (tr >= 0) map[tr] = 'translation';
+  return map;
+}
+
+/* row 0 is a header if it names fields, or if it alone lacks the Hangul
+   that the rest of its column has */
+function impIsHeader(rows, map) {
+  if (rows.length < 2) return false;
+  const first = rows[0];
+  const named = first.filter(v => v && HEAD_WORDS.test(v)).length;
+  if (named >= Math.max(1, Math.ceil(first.filter(v => v).length / 2))) return true;
+  const ko = map.indexOf('korean');
+  if (ko < 0 || HANGUL.test(first[ko] || '')) return false;
+  let h = 0, n = 0;
+  for (let i = 1; i < Math.min(rows.length, 40); i++) {
+    const v = rows[i][ko] || '';
+    if (v) { n++; if (HANGUL.test(v)) h++; }
+  }
+  return n > 0 && h / n > 0.6;
+}
+
+const impCell = (r, i) => (i >= 0 && r[i] ? r[i] : '');
+const normKo = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+
+/* You usually notice a bad import from the deck, not from the result panel —
+   so coming back to an untouched Import screen keeps the panel, and Undo. */
+function impEnter() {
+  if (impBatch && impLast && !$('imp-text').value.trim()) { impShowResult(); return; }
+  impPreview();
+}
+
+function impShowResult() {
+  if (!impLast) return;
+  $('imp-in').hidden = true;          // the picker has done its job; show the outcome
+  $('imp-prev').hidden = true;
+  $('imp-acts').hidden = true;
+  $('imp-res').hidden = false;
+  $('imp-res-acts').hidden = false;
+  $('imp-res-n').textContent = impLast.n;
+  $('imp-res-t').textContent = t('impDone', { n: impLast.n });
+  $('imp-res-sub').textContent = t('impRange', { a: impLast.a, b: impLast.b });
+}
+
+/* a backup is JSON, not a word list — same picker, different outcome */
+function impReadBackup(text) {
+  const s = text.trim();
+  if (s.charAt(0) !== '{') return null;
+  let o;
+  try { o = JSON.parse(s); } catch (e) { return null; }
+  if (!o || typeof o !== 'object' || !Array.isArray(o.cards)) return null;
+  const cards = o.cards;
+  o = plain(o);
+  o.cards = cards;
+  return o;
+}
+
+function impShowBackup(o) {
+  impBackup = o;
+  const n = o.cards.length;
+  let when = '';
+  try { if (o.savedAt) when = new Date(o.savedAt).toLocaleDateString(); } catch (e) {}
+  $('imp-prev').hidden = false;
+  $('imp-found').textContent = t('impBackup');
+  $('imp-tbl').innerHTML = '<p class="imp-bk">' +
+    esc(t('impBackupSub', { n: n })) + (when ? ' \u00b7 ' + esc(when) : '') + '</p>';
+  $('imp-warn').textContent = t('impRestoreWarn');
+  $('imp-warn').className = 'imp-warn danger';
+  $('imp-warn').hidden = false;
+  $('imp-go').textContent = t('impRestore');
+  $('imp-go').disabled = false;
+}
+
+function impRestore() {
+  const o = impBackup;
+  if (!o) return;
+  confirmAsk(t('impRestoreConfirm', { n: o.cards.length }), () => {
+    const prevRaw = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+    const now = Date.now();
+    const next = Object.assign({}, DEFAULTS, o);
+    delete next.app; delete next.v; delete next.savedAt;
+
+    // A backup is a file from anywhere — hand-edited, truncated, or hostile.
+    // Every field is re-shaped, bounded and type-checked on the way in.
+    let maxSeq = 0;
+    next.cards = o.cards
+      .slice(0, IMP_MAX_ROWS)
+      .filter(c => c && typeof c === 'object' && !Array.isArray(c) &&
+                   String(c.korean || '').trim())
+      .map((c, i) => {
+        const src = plain(c);
+        const card = Object.assign({}, CARD_SHAPE);
+        card.korean = clampStr(src.korean, 120).trim();
+        card.romanization = clampStr(src.romanization, 120);
+        card.translation = clampStr(src.translation, 200);
+        card.harmonization = clampStr(src.harmonization, 120);
+        card.scene = clampStr(src.scene, 400);
+        card.stage = clampInt(src.stage, 0, 3, 0);
+        card.reps = clampInt(src.reps, 0, 1e6, 0);
+        card.lapses = clampInt(src.lapses, 0, 1e6, 0);
+        card.ease = Math.min(5, Math.max(1.3, Number(src.ease) || 2.5));
+        card.interval = clampInt(src.interval, 0, 3650, 0);
+        card.failStreak = clampInt(src.failStreak, 0, 999, 0);
+        card.mark = clampInt(src.mark, 0, 2, 0);
+        card.id = clampStr(src.id, 64) || newId(now + i);
+        card.seq = clampInt(src.seq, 0, 1e9, 0);
+        card.due = clampInt(src.due, 0, 4e15, now) || now;
+        card.createdAt = clampInt(src.createdAt, 0, 4e15, now - i) || (now - i);
+        if (src.batch) card.batch = clampStr(src.batch, 40);
+        maxSeq = Math.max(maxSeq, card.seq);
+        return card;
+      });
+    next.cards.forEach(c => { if (!c.seq) c.seq = ++maxSeq; });
+    next.nextSeq = Math.max(clampInt(next.nextSeq, 1, 1e9, 1), maxSeq + 1);
+    next.seeded = true;                    // never re-seed over a restore
+    next.theme = (next.theme === 'dark' || next.theme === 'light') ? next.theme : null;
+    next.lang = I.T[next.lang] ? next.lang : null;
+    next.name = clampStr(next.name, 24);
+    next.focusMin = clampInt(next.focusMin, 1, 180, 25);
+    next.restMin = clampInt(next.restMin, 1, 120, 5);
+    next.streak = clampInt(next.streak, 0, 1e6, 0);
+    next.pomCount = clampInt(next.pomCount, 0, 1e7, 0);
+    next.lastDay = clampStr(next.lastDay, 10);
+    next.togOpen = next.togOpen !== false;
+
+    const before = db;
+    db = next;
+    if (!commit(prevRaw)) { db = before; return; }
+
+    impBackup = null; impBatch = null; impLast = null;
+    impRows = null;
+    deckShown = DECK_PAGE;
+    $('imp-text').value = '';
+    applyTheme(db.theme || document.documentElement.getAttribute('data-theme'));
+    applyLang(db.lang || lang);
+    userName = db.name || userName;
+    $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
+    haptic('notify', 'success');
+    toast(t('tRestored', { n: db.cards.length }));
+    go('deck');
+  });
+}
+
+function impPreview() {
+  const text = $('imp-text').value;
+  impCut = 0;
+  impBackup = null;
+  $('imp-in').hidden = false;
+  $('imp-res').hidden = true;
+  $('imp-res-acts').hidden = true;
+  $('imp-acts').hidden = false;
+
+  if (!text.trim()) {
+    impRows = null;
+    $('imp-prev').hidden = true;
+    $('imp-go').disabled = true;
+    $('imp-go').textContent = t('impGo', { n: 0 });
+    return;
+  }
+
+  const bk = impReadBackup(text);
+  if (bk) { impRows = null; impShowBackup(bk); return; }
+
+  let rows = impSplitAll(text);
+  if (rows.length > IMP_MAX_ROWS) { impCut = rows.length - IMP_MAX_ROWS; rows = rows.slice(0, IMP_MAX_ROWS); }
+  impMap = impAutoMap(rows);
+  if (impIsHeader(rows, impMap)) {
+    rows = rows.slice(1);
+    impMap = impAutoMap(rows);            // re-read now that the labels are gone
+  }
+  impRows = rows;
+  impRender();
+}
+
+function impRender() {
+  const rows = impRows || [];
+  const koC = impMap.indexOf('korean'), trC = impMap.indexOf('translation');
+  const seen = new Set(db.cards.map(c => normKo(c.korean)));
+  const inFile = new Set();
+  let good = 0, dupes = 0, bad = 0;
+
+  for (const r of rows) {
+    const ko = impCell(r, koC), tr = impCell(r, trC);
+    if (!ko || !tr) { bad++; continue; }
+    const k = normKo(ko);
+    if (seen.has(k) || inFile.has(k)) { dupes++; continue; }
+    inFile.add(k); good++;
+  }
+
+  $('imp-prev').hidden = false;
+  $('imp-found').textContent = t('impFound', { n: rows.length });
+
+  const cols = impMap.length;
+  const head = impMap.map((role, i) =>
+    '<th><select class="imp-sel' + (role === 'korean' || role === 'translation' ? ' on' : '') +
+    '" data-col="' + i + '" aria-label="' + esc(t('impCol', { n: i + 1 })) + '">' +
+    IMP_ROLES.map(r => '<option value="' + r + '"' + (r === role ? ' selected' : '') + '>' +
+      esc(t(IMP_ROLE_KEY[r])) + '</option>').join('') +
+    '</select></th>').join('');
+
+  const body = rows.slice(0, IMP_SAMPLE).map(r => '<tr>' +
+    impMap.map((role, i) => '<td class="' + (role === 'korean' ? 'is-ko' : role === 'skip' ? 'is-off' : '') +
+      '"' + (role === 'korean' ? ' lang="ko"' : '') + '>' + esc(r[i] || '') + '</td>').join('') +
+    '</tr>').join('');
+
+  $('imp-tbl').innerHTML = cols
+    ? '<table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table>' : '';
+
+  const notes = [];
+  if (koC < 0 || trC < 0) notes.push(t('impNeed'));
+  if (dupes) notes.push(t('impDupes', { n: dupes }));
+  if (bad) notes.push(t('impBad', { n: bad }));
+  if (impCut) notes.push(t('impCut', { n: IMP_MAX_ROWS }));
+  $('imp-warn').innerHTML = notes.map(esc).join('<br>');
+  $('imp-warn').className = 'imp-warn';
+  $('imp-warn').hidden = !notes.length;
+
+  $('imp-go').textContent = t('impGo', { n: good });
+  $('imp-go').disabled = good === 0 || impBusy;
+}
+
+/* one role per column: assigning Korean or Translation swaps with whoever had it */
+$('imp-tbl').addEventListener('change', e => {
+  const sel = e.target.closest('.imp-sel');
+  if (!sel) return;
+  const col = +sel.dataset.col, role = sel.value;
+  if (role !== 'skip') {
+    const prev = impMap.indexOf(role);
+    if (prev >= 0 && prev !== col) impMap[prev] = impMap[col];
+  }
+  impMap[col] = role;
+  haptic('select');
+  impRender();
+});
+
+let impTypeTimer;
+$('imp-text').addEventListener('input', () => {
+  if ($('imp-text').value.trim()) { impBatch = null; impLast = null; }
+  clearTimeout(impTypeTimer);
+  impTypeTimer = setTimeout(impPreview, 220);   // a paste of 5k lines needs a breath
+});
+
+async function impReadFile(f) {
+  if (f.size > IMP_MAX_BYTES) { toast(t('impBig')); return; }
+  try {
+    const buf = await f.arrayBuffer();
+    $('imp-text').value = impDecode(buf);
+    haptic('notify', 'success');
+    impPreview();
+  } catch (e) { toast(t('impBig')); }
+}
+
+$('imp-file').addEventListener('change', e => {
+  const f = e.target.files && e.target.files[0];
+  if (f) impReadFile(f);
+  e.target.value = '';        // picking the same file twice must still fire
+});
+
+/* desktop Telegram and browsers can drop a file straight onto the zone */
+const impDrop = $('imp-drop');
+['dragenter', 'dragover'].forEach(ev => impDrop.addEventListener(ev, e => {
+  e.preventDefault(); impDrop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach(ev => impDrop.addEventListener(ev, e => {
+  e.preventDefault(); impDrop.classList.remove('over');
+}));
+impDrop.addEventListener('drop', e => {
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) impReadFile(f);
+});
+
+$('imp-clear').addEventListener('click', () => {
+  $('imp-text').value = '';
+  haptic('select');
+  impPreview();
+});
+$('imp-back').addEventListener('click', () => { haptic('select'); go('add'); });
+
+$('imp-go').addEventListener('click', () => {
+  if (impBusy) return;
+  if (impBackup) { impRestore(); return; }
+  if (!impRows) return;
+  const koC = impMap.indexOf('korean'), trC = impMap.indexOf('translation');
+  if (koC < 0 || trC < 0) return;
+
+  impBusy = true;
+  $('imp-go').disabled = true;
+  $('imp-prog').hidden = false;
+  $('imp-prev').hidden = true;
+  $('imp-in').hidden = true;
+  window.scrollTo(0, 0);
+
+  const prevRaw = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+  const now = Date.now();
+  const batch = 'b' + now;
+  const romC = impMap.indexOf('rom'), harmC = impMap.indexOf('harm'), sceneC = impMap.indexOf('scene');
+  const seen = new Set(db.cards.map(c => normKo(c.korean)));
+  const made = [];
+  let i = 0;
+
+  const chunk = () => {
+    const end = Math.min(i + 400, impRows.length);
+    for (; i < end; i++) {
+      const r = impRows[i];
+      const ko = impCell(r, koC), tr = impCell(r, trC);
+      if (!ko || !tr) continue;
+      const k = normKo(ko);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      // createdAt walks backwards so the deck's newest-first sort shows the
+      // file in its original order, #1 at the top
+      made.push(newCard({
+        korean: ko.slice(0, 120), translation: tr.slice(0, 200),
+        romanization: impCell(r, romC).slice(0, 120),
+        harmonization: impCell(r, harmC).slice(0, 120),
+        scene: impCell(r, sceneC).slice(0, 400),
+        batch: batch, createdAt: now - made.length
+      }, now + made.length));
+    }
+    $('imp-bar-fill').style.width = Math.round(i / impRows.length * 100) + '%';
+    if (i < impRows.length) { setTimeout(chunk, 0); return; }
+    impFinish(made, batch, prevRaw);
+  };
+  setTimeout(chunk, 60);       // let the progress bar paint before the work starts
+});
+
+function impFinish(made, batch, prevRaw) {
+  impBusy = false;
+  $('imp-prog').hidden = true;
+  $('imp-bar-fill').style.width = '0%';
+
+  if (!made.length) {
+    $('imp-in').hidden = false;
+    $('imp-prev').hidden = false;
+    toast(t('impNone'));
+    haptic('notify', 'warning');
+    return;
+  }
+
+  const firstSeq = made[0].seq, lastSeq = made[made.length - 1].seq;
+  db.cards = made.concat(db.cards);
+
+  if (!commit(prevRaw)) {
+    // rolled all the way back — db is whatever was on disk before
+    impPreview();
+    toast(t('impFull'));
+    haptic('notify', 'error');
+    return;
+  }
+
+  impBatch = batch;
+  impLast = { n: made.length, a: firstSeq, b: lastSeq };
+  deckShown = DECK_PAGE;
+  $('imp-text').value = '';
+  impRows = null;
+  impShowResult();
+  haptic('notify', 'success');
+  renderHome();
+}
+
+$('imp-undo').addEventListener('click', () => {
+  if (!impBatch) return;
+  const prevRaw = (() => { try { return localStorage.getItem(KEY); } catch (e) { return null; } })();
+  const gone = db.cards.filter(c => c.batch === impBatch);
+  if (!gone.length) return;
+  const maxSeq = gone.reduce((m, c) => Math.max(m, c.seq || 0), 0);
+  db.cards = db.cards.filter(c => c.batch !== impBatch);
+  // an import that never happened should give its numbers back — but only if
+  // nothing has been added on top of it since
+  if (maxSeq === (db.nextSeq || 1) - 1) db.nextSeq = maxSeq - gone.length + 1;
+  commit(prevRaw);
+  impBatch = null; impLast = null;
+  deckShown = DECK_PAGE;
+  $('imp-res').hidden = true;
+  $('imp-res-acts').hidden = true;
+  $('imp-acts').hidden = false;
+  haptic('notify', 'warning');
+  toast(t('impUndone'));
+  renderHome();
+  impPreview();
+});
+
+/* ───────────── language ───────────── */
+function applyLang(code) {
+  lang = I.T[code] ? code : 'uz';
+  db.lang = lang; save();
+  const d = I.T[lang];
+
+  document.documentElement.lang = d.htmlLang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const v = d[el.dataset.i18n]; if (v != null) el.textContent = v;
+  });
+  // these keys carry <b>/<i> emphasis; the strings are ours, not user input
+  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+    const v = d[el.dataset.i18nHtml]; if (v != null) el.innerHTML = v;
+  });
+  document.querySelectorAll('[data-i18n-ph]').forEach(el => {
+    const v = d[el.dataset.i18nPh]; if (v != null) el.placeholder = v;
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(el => {
+    const v = d[el.dataset.i18nAria]; if (v != null) el.setAttribute('aria-label', v);
+  });
+  // example placeholders — the sound-alike only makes sense in the user's own language
+  const ex = I.EXAMPLE[lang] || I.EXAMPLE.uz;
+  document.querySelectorAll('[data-ex]').forEach(el => {
+    el.placeholder = ex[el.dataset.ex] || '';
+  });
+
+  $('greet').textContent = userName ? d.greet + ', ' + userName : d.greet;
+  $('add-title').textContent = editingId ? d.addEdit : d.addNew;
+  $('lang-now').textContent = I.NAMES[lang];
+  buildLangList();
+  pomRender();
+  renderHome();
+  if (current === 'deck') renderDeck();
+  if (current === 'board') renderBoard();
+  if (current === 'settings') renderSettings();
+  if (current === 'import') impEnter();
+}
+
+function buildLangList() {
+  $('lang-list').innerHTML = I.LIST.map(c => `
+    <button type="button" class="lang-opt${c === lang ? ' on' : ''}" data-lang="${c}"
+            role="button" aria-pressed="${c === lang}">
+      <span class="lang-name" lang="${c}">${esc(I.NAMES[c])}</span>
+      <span class="lang-code2">${esc(I.CODES[c])}</span>
+      <svg viewBox="0 0 24 24" class="ico tick" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+    </button>`).join('');
+}
+
+function openSheet(id) {
+  const s = $(id);
+  s.hidden = false;
+  requestAnimationFrame(() => s.classList.add('open'));
+  if (id === 'pom-sheet') pomRender();
+  haptic('select');
+}
+function closeSheet(id) {
+  const s = $(id);
+  if (s.hidden) return;
+  s.classList.remove('open');
+  setTimeout(() => { s.hidden = true; }, reduceMotion ? 0 : 280);
+}
+
+$('btn-lang').addEventListener('click', () => openSheet('lang-sheet'));
+$('lang-scrim').addEventListener('click', () => closeSheet('lang-sheet'));
+$('lang-list').addEventListener('click', e => {
+  const b = e.target.closest('[data-lang]');
+  if (!b) return;
+  haptic('notify', 'success');
+  applyLang(b.dataset.lang);
+  closeSheet('lang-sheet');
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('pom-over').hidden) { hidePomOver(); return; }
+  closeSheet('lang-sheet');
+  closeSheet('pom-sheet');
+});
+
+/* ───────────── theme ───────────── */
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  const bg = t === 'dark' ? '#000000' : '#FFFFFF';
+  document.querySelector('meta[name=theme-color]').setAttribute('content', bg);
+  if (tg && atLeast('6.1')) {
+    try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (e) {}
+  }
+}
+/* theme now lives in Settings as a segmented control */
+
+/* ───────────── boot ───────────── */
+load();
+
+/* language: saved choice → Telegram account language → browser → Uzbek */
+const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+if (tgUser && tgUser.first_name) userName = tgUser.first_name;
+/* photo_url is optional — Telegram only fills it in some launch contexts, and
+   the CDN link can go stale, so nothing depends on it being there */
+if (tgUser && tgUser.photo_url) userPhoto = tgUser.photo_url;
+lang = db.lang || I.detect(
+  (inTelegram && tgUser && tgUser.language_code) || navigator.language || 'uz');
+seedIfNeeded();
+applyLang(lang);
+
+const sysTheme = inTelegram && tg.colorScheme ? tg.colorScheme
+  : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+applyTheme(db.theme || sysTheme);
+
+if (tg) {
+  try {
+    tg.ready();
+    tg.expand();
+    if (atLeast('7.7') && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+    if (tg.BackButton) {
+      tg.BackButton.onClick(() => {
+        if (current === 'review') quitSession();
+        else if (current === 'done') go('home');
+        else if (current === 'import') go('add');
+        else if (editingId) { resetForm(); go('deck'); }
+        else go('home');
+      });
+    }
+    tg.onEvent('themeChanged', () => { if (!db.theme) applyTheme(tg.colorScheme); });
+  } catch (e) {}
+}
+
+if (db.name) userName = db.name;
+resetForm();
+pomRender();
+renderHome();
+$('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
+requestAnimationFrame(() => movePill('home'));
+
+})();

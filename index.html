@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>KOKO</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23000'/><rect x='9' y='13' width='14' height='12' rx='3' fill='%23FFFFFF' opacity='.45'/><rect x='9' y='8' width='14' height='12' rx='3' fill='%23FFFFFF'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=960f3b68">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ══════════════════ HOME ══════════════════ -->
+  <section class="screen" id="screen-home">
+    <header class="app-head">
+      <div>
+        <p class="greet" id="greet">Salom</p>
+        <h1 class="app-title brand">KOKO</h1>
+      </div>
+      <div class="head-actions">
+        <button class="streak-pill" id="btn-streak" data-goto="settings">
+          <svg viewBox="0 0 24 24" class="ico flame" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5Z"/></svg>
+          <span class="tnum" id="streak-n">0</span>
+        </button>
+        <button class="icon-btn timer-btn" id="btn-timer" data-i18n-aria="timer">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9.5V13l2.4 1.6M9.5 3h5"/></svg>
+          <span class="timer-mini tnum" id="timer-mini" hidden></span>
+        </button>
+      </div>
+    </header>
+
+    <div class="stat-row" role="list">
+      <div class="stat" role="listitem">
+        <span class="stat-num tnum" id="st-due">0</span>
+        <span class="stat-lbl" data-i18n="stDue">Takrorlash</span>
+      </div>
+      <div class="stat" role="listitem">
+        <span class="stat-num tnum" id="st-new">0</span>
+        <span class="stat-lbl" data-i18n="stNew">Yangi</span>
+      </div>
+      <div class="stat" role="listitem">
+        <span class="stat-num tnum" id="st-total">0</span>
+        <span class="stat-lbl" data-i18n="stTotal">Jami</span>
+      </div>
+    </div>
+
+    <div class="mastery">
+      <div class="mastery-head">
+        <span class="mastery-lbl" data-i18n="mastery">O'zlashtirish</span>
+        <span class="mastery-pct tnum" id="mastery-pct">0%</span>
+      </div>
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar">
+        <i class="bar-seg s1" id="seg1"></i><i class="bar-seg s2" id="seg2"></i><i class="bar-seg s3" id="seg3"></i>
+      </div>
+      <div class="legend">
+        <span><i class="dot d1"></i><span data-i18n="stage1">Obraz bilan</span></span>
+        <span><i class="dot d2"></i><span data-i18n="stage2">Mustaqil</span></span>
+        <span><i class="dot d3"></i><span data-i18n="stage3">Avtomatik</span></span>
+      </div>
+    </div>
+
+    <button class="cta" id="btn-start">
+      <span class="cta-txt">
+        <span class="cta-main" data-i18n="ctaMain">Takrorlashni boshlash</span>
+        <span class="cta-sub" id="cta-sub"></span>
+      </span>
+      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+
+    <div class="method-card">
+      <h2 class="sec-title" data-i18n="methodTitle">TOG usuli</h2>
+      <ol class="method-list">
+        <li data-i18n-html="method1"></li>
+        <li data-i18n-html="method2"></li>
+        <li data-i18n-html="method3"></li>
+      </ol>
+      <p class="method-note" data-i18n-html="methodNote"></p>
+    </div>
+  </section>
+
+  <!-- ══════════════════ DECK ══════════════════ -->
+  <section class="screen" id="screen-deck" hidden>
+    <header class="app-head">
+      <h1 class="app-title" data-i18n="deckTitle">So'zlarim</h1>
+      <span class="count-pill tnum" id="deck-count">0</span>
+    </header>
+
+    <div class="boxes" id="boxes" role="tablist">
+      <button class="box-tab is-on" data-box="learn" role="tab" aria-selected="true">
+        <span class="box-name" data-i18n="boxLearn">Yodlash kerak</span>
+        <span class="box-n tnum" id="box-n-learn">0</span>
+      </button>
+      <button class="box-tab" data-box="done" role="tab" aria-selected="false">
+        <span class="box-name" data-i18n="boxDone">Yodlab bo'ldim</span>
+        <span class="box-n tnum" id="box-n-done">0</span>
+      </button>
+      <button class="box-tab" data-box="hard" role="tab" aria-selected="false">
+        <span class="box-name" data-i18n="boxHard">Muammoli so'zlar</span>
+        <span class="box-n tnum" id="box-n-hard">0</span>
+      </button>
+    </div>
+
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" class="ico search-ico" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+      <label class="sr-only" for="q" data-i18n="searchAria">So'z qidirish</label>
+      <input type="search" id="q" data-i18n-ph="searchPh" autocomplete="off" enterkeyhint="search">
+    </div>
+
+    <div id="deck-list" class="deck-list"></div>
+
+    <div class="empty" id="deck-empty" hidden>
+      <svg viewBox="0 0 24 24" class="empty-ico" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5Z"/><path d="M4 17.5h15"/></svg>
+      <p class="empty-title" data-i18n="emptyTitle">Hali so'z yo'q</p>
+      <p class="empty-sub" id="deck-empty-sub"></p>
+      <button class="btn btn-primary" data-goto="add" data-i18n="emptyBtn">So'z qo'shish</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ ADD / EDIT ══════════════════ -->
+  <section class="screen" id="screen-add" hidden>
+    <header class="app-head">
+      <h1 class="app-title" id="add-title" data-i18n="addNew">Yangi so'z</h1>
+      <span class="count-pill tnum" id="next-seq">#1</span>
+    </header>
+
+    <form id="form-add" novalidate>
+      <div class="field">
+        <label for="f-korean"><span data-i18n="fKorean">Koreyscha so'z</span> <span class="req">*</span></label>
+        <input id="f-korean" class="in-ko" lang="ko" data-ex="korean" autocomplete="off">
+        <p class="help" data-i18n="fKoreanHelp"></p>
+        <p class="err" id="e-korean" role="alert" hidden></p>
+      </div>
+
+      <div class="field">
+        <label for="f-rom" data-i18n="fRom">Talaffuz</label>
+        <input id="f-rom" data-ex="rom" autocomplete="off">
+        <p class="help" data-i18n="fRomHelp"></p>
+      </div>
+
+      <div class="field">
+        <label for="f-uz"><span data-i18n="fUz">Tarjima</span> <span class="req">*</span></label>
+        <input id="f-uz" data-ex="tr" autocomplete="off">
+        <p class="err" id="e-uz" role="alert" hidden></p>
+      </div>
+
+      <div class="tog-block" id="tog-block">
+        <button type="button" class="tog-head" id="tog-head" aria-expanded="true" aria-controls="tog-body">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3Z"/><path d="M9.5 20h5"/></svg>
+          <span data-i18n="mnemonic">Mnemonika</span>
+          <span class="tog-dot" id="tog-dot" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" class="ico chev" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+
+        <div class="tog-body" id="tog-body">
+          <div class="tog-inner">
+            <div class="field">
+              <label for="f-harm" data-i18n="fHarm">Ohangdosh so'z</label>
+              <input id="f-harm" data-ex="harm" autocomplete="off">
+              <p class="help" data-i18n="fHarmHelp"></p>
+            </div>
+
+            <div class="field">
+              <label for="f-scene" data-i18n="fScene">Obraz</label>
+              <textarea id="f-scene" rows="3" data-ex="scene"></textarea>
+              <p class="help" data-i18n="fSceneHelp"></p>
+            </div>
+
+            <details class="tips">
+              <summary data-i18n="tips">Obraz qanday o'ylanadi?</summary>
+              <ul>
+                <li data-i18n-html="tip1"></li>
+                <li data-i18n-html="tip2"></li>
+                <li data-i18n-html="tip3"></li>
+                <li data-i18n-html="tip4"></li>
+              </ul>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-ghost" id="btn-cancel" hidden data-i18n="cancel">Bekor qilish</button>
+        <button type="submit" class="btn btn-primary btn-wide" id="btn-save" data-i18n="save">Saqlash</button>
+      </div>
+    </form>
+
+    <button type="button" class="wide-row" data-goto="import">
+      <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14"/></svg>
+      <span data-i18n="impOpen">Ro'yxatni yuklash</span>
+      <svg viewBox="0 0 24 24" class="ico chev-r push" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+    </button>
+  </section>
+
+  <!-- ══════════════════ IMPORT ══════════════════ -->
+  <section class="screen" id="screen-import" hidden>
+    <header class="app-head head-back">
+      <button class="icon-btn" id="imp-back" data-i18n-aria="back">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+      </button>
+      <h1 class="app-title" data-i18n="impTitle">Ro'yxatni yuklash</h1>
+    </header>
+
+    <p class="lead" data-i18n="impLead"></p>
+
+    <div id="imp-in">
+      <label class="drop" id="imp-drop">
+        <input type="file" id="imp-file" hidden
+               accept=".csv,.tsv,.tab,.txt,.text,text/csv,text/plain,text/tab-separated-values">
+        <svg viewBox="0 0 24 24" class="drop-ico" aria-hidden="true"><path d="M12 16V5m0 0L8 9m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+        <span class="drop-main" data-i18n="impPick">Fayl tanlash</span>
+        <span class="drop-sub" data-i18n="impPickSub">CSV, TSV yoki TXT</span>
+      </label>
+
+      <p class="or"><span data-i18n="impOr">yoki</span></p>
+
+      <div class="field">
+        <label for="imp-text" data-i18n="impPaste">Ro'yxatni joylashtiring</label>
+        <textarea id="imp-text" rows="7" spellcheck="false" autocomplete="off"
+                  data-i18n-ph="impPh"></textarea>
+        <p class="help" data-i18n="impHelp"></p>
+      </div>
+    </div>
+
+    <div class="imp-prev" id="imp-prev" hidden>
+      <p class="imp-found tnum" id="imp-found"></p>
+      <div class="imp-tbl" id="imp-tbl"></div>
+      <p class="imp-warn" id="imp-warn" hidden></p>
+    </div>
+
+    <div class="imp-bar-wrap" id="imp-prog" hidden>
+      <p class="imp-doing" data-i18n="impDoing">Yuklanmoqda…</p>
+      <div class="imp-bar"><i id="imp-bar-fill"></i></div>
+    </div>
+
+    <div class="imp-res" id="imp-res" hidden>
+      <span class="imp-res-ico">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+      </span>
+      <p class="imp-res-n tnum" id="imp-res-n">0</p>
+      <p class="imp-res-t" id="imp-res-t"></p>
+      <p class="help" id="imp-res-sub"></p>
+    </div>
+
+    <div class="form-actions" id="imp-acts">
+      <button type="button" class="btn btn-ghost" id="imp-clear" data-i18n="impClear">Tozalash</button>
+      <button type="button" class="btn btn-primary btn-wide" id="imp-go" disabled></button>
+    </div>
+    <div class="form-actions" id="imp-res-acts" hidden>
+      <button type="button" class="btn btn-ghost" id="imp-undo" data-i18n="impUndo">Bekor qilish</button>
+      <button type="button" class="btn btn-primary btn-wide" id="imp-tolist" data-goto="deck"
+              data-i18n="deckTitle">So'zlarim</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ SETTINGS ══════════════════ -->
+  <section class="screen" id="screen-settings" hidden>
+    <header class="app-head">
+      <h1 class="app-title" data-i18n="navSettings">Sozlamalar</h1>
+    </header>
+
+    <div class="set-block">
+      <h2 class="sec-title" data-i18n="setName">Ismingiz</h2>
+      <div class="name-row">
+        <span class="av" id="set-av"></span>
+        <label class="sr-only" for="f-name" data-i18n="setName"></label>
+        <input id="f-name" maxlength="24" autocomplete="name">
+        <button class="btn btn-primary" id="btn-name" data-i18n="save">Saqlash</button>
+      </div>
+      <p class="help" data-i18n="setNameHelp"></p>
+    </div>
+
+    <div class="set-block">
+      <h2 class="sec-title" data-i18n="setAppearance">Ko'rinish</h2>
+      <div class="set-row">
+        <span data-i18n="setTheme">Mavzu</span>
+        <div class="seg" id="seg-theme" role="group">
+          <button data-theme-set="dark" data-i18n="setDark">Qorong'i</button>
+          <button data-theme-set="light" data-i18n="setLight">Yorug'</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span data-i18n="setLang">Til</span>
+        <button class="link-row" id="btn-lang">
+          <span id="lang-now">O'zbekcha</span>
+          <svg viewBox="0 0 24 24" class="ico chev-r" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <h2 class="sec-title" data-i18n="setTimerSec">Pomodoro</h2>
+      <div class="set-row">
+        <span data-i18n="pomLen">Mashg'ulot</span>
+        <div class="seg" id="seg-focus" role="group">
+          <button data-focus="15">15</button><button data-focus="25">25</button><button data-focus="50">50</button>
+        </div>
+      </div>
+      <div class="set-row">
+        <span data-i18n="pomBreakLen">Tanaffus</span>
+        <div class="seg" id="seg-rest" role="group">
+          <button data-rest="5">5</button><button data-rest="10">10</button><button data-rest="15">15</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="set-block">
+      <h2 class="sec-title" data-i18n="setData">Ma'lumotlar</h2>
+      <button class="wide-row" data-goto="import">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 16V5m0 0L8 9m4-4 4 4M5 19h14"/></svg>
+        <span data-i18n="impOpen">Ro'yxatni yuklash</span>
+      </button>
+      <button class="wide-row" id="btn-export">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14"/></svg>
+        <span data-i18n="setExport">Zaxira nusxa olish</span>
+      </button>
+      <button class="wide-row danger" id="btn-reset">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
+        <span data-i18n="setReset">Hammasini o'chirish</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ LEADERBOARD ══════════════════ -->
+  <section class="screen" id="screen-board" hidden>
+    <header class="app-head">
+      <h1 class="app-title" data-i18n="boardTitle">Reyting</h1>
+    </header>
+
+    <div class="you-card">
+      <div class="you-top">
+        <span class="av av-lg" id="you-av"></span>
+        <div class="you-id">
+          <p class="you-name" id="you-name">—</p>
+          <p class="you-tag" data-i18n="boardYou">Siz</p>
+        </div>
+        <span class="you-badge tnum" id="you-rank">—</span>
+      </div>
+      <div class="you-stats">
+        <div><span class="tnum" id="you-learned">0</span><small data-i18n="boardLearned">O'rganilgan</small></div>
+        <div><span class="tnum" id="you-streak">0</span><small data-i18n="streakLbl">Kun ketma-ket</small></div>
+        <div><span class="tnum" id="you-total">0</span><small data-i18n="stTotal">Jami</small></div>
+      </div>
+    </div>
+
+    <div id="board-list" class="board-list"></div>
+
+    <div class="empty" id="board-empty">
+      <svg viewBox="0 0 24 24" class="empty-ico" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0Z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/></svg>
+      <p class="empty-title" data-i18n="boardTitle">Reyting</p>
+      <p class="empty-sub" data-i18n="boardSoon"></p>
+    </div>
+  </section>
+
+  <!-- ══════════════════ REVIEW ══════════════════ -->
+  <section class="screen screen-full" id="screen-review" hidden>
+    <div class="rv-top">
+      <button class="icon-btn" id="btn-quit" data-i18n-aria="quitAria">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <button class="rv-timer tnum" id="rv-timer" hidden>25:00</button>
+      <div class="rv-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="rv-fill"></i>
+      </div>
+      <span class="rv-count tnum" id="rv-count">0/0</span>
+    </div>
+
+    <div class="card-stage" id="card-stage">
+      <div class="deck" id="deck">
+        <div class="ghost g2" id="ghost2" aria-hidden="true"></div>
+        <div class="ghost g1" id="ghost1" aria-hidden="true"></div>
+
+        <div class="card-lift" id="card-lift">
+          <div class="card-tilt" id="card-tilt">
+            <div class="card-inner" id="card-inner" role="button" tabindex="0" data-i18n-aria="cardAria">
+
+              <!-- FRONT -->
+              <div class="face front" id="face-front">
+                <span class="sheen" aria-hidden="true"></span>
+                <span class="stage-tag" id="tag-front"></span>
+                <span class="card-no tnum" id="card-no">1</span>
+                <p class="ko-word" lang="ko" id="c-korean">학교</p>
+                <p class="tap-hint">
+                  <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M9 11V6a2 2 0 1 1 4 0v5"/><path d="M13 11V4.5a2 2 0 1 1 4 0V13a7 7 0 0 1-7 7h-1a6 6 0 0 1-6-6v-2a2 2 0 1 1 4 0"/></svg>
+                  <span data-i18n="tapHint">Javobni ko'rish uchun bosing</span>
+                </p>
+                <span class="card-mark" id="card-mark" hidden></span>
+              </div>
+
+              <!-- BACK -->
+              <div class="face back" id="face-back" inert>
+                <span class="sheen" aria-hidden="true"></span>
+                <span class="card-no tnum" id="card-no-b">1</span>
+                <p class="ko-word small rv rv1" lang="ko" id="b-korean">학교</p>
+                <p class="rom rv rv1" id="b-rom">hakkyo</p>
+                <p class="uz-word rv rv2" id="b-uz">maktab</p>
+
+                <div class="mnem rv rv3" id="mnem">
+                  <button type="button" class="mnem-toggle" id="mnem-toggle" aria-expanded="true" aria-controls="mnem-body">
+                    <span id="mnem-toggle-txt"></span>
+                    <svg viewBox="0 0 24 24" class="ico chev" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="mnem-body" id="mnem-body">
+                    <div class="mnem-inner">
+                      <p class="harm" id="b-harm">xokkey</p>
+                      <p class="scene" id="b-scene"></p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grade" id="grade">
+      <p class="grade-q" data-i18n="gradeQ">Qanday esladingiz?</p>
+      <div class="grade-btns">
+        <button class="g g-fail" data-g="fail">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg>
+          <span data-i18n="gFail">Eslay olmadim</span>
+        </button>
+        <button class="g g-img" data-g="image">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-2 4 4"/></svg>
+          <span data-i18n="gImage">Obraz orqali</span>
+        </button>
+        <button class="g g-ok" data-g="direct">
+          <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+          <span data-i18n="gDirect">O'zim esladim</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="flip-cta" id="flip-cta">
+      <button class="btn btn-primary btn-wide" id="btn-flip" data-i18n="seeAnswer">Javobni ko'rish</button>
+    </div>
+  </section>
+
+  <!-- ══════════════════ DONE ══════════════════ -->
+  <section class="screen screen-full center" id="screen-done" hidden>
+    <div class="done-mark">
+      <div class="burst" id="burst" aria-hidden="true"></div>
+      <svg viewBox="0 0 24 24" class="done-ico" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+    </div>
+    <h2 class="done-title" data-i18n="doneTitle">Mashq tugadi</h2>
+    <p class="done-sub" id="done-sub"></p>
+    <div class="done-stats">
+      <div><span class="tnum" id="d-total">0</span><small data-i18n="dWords">so'z</small></div>
+      <div><span class="tnum" id="d-direct">0</span><small data-i18n="dDirect">mustaqil</small></div>
+      <div><span class="tnum" id="d-time">0m</span><small data-i18n="dTime">vaqt</small></div>
+    </div>
+    <button class="btn btn-primary btn-wide" id="btn-done" data-i18n="doneBtn">Bosh sahifaga</button>
+  </section>
+
+</div>
+
+<!-- ══════════════════ NAV ══════════════════ -->
+<nav class="nav" id="nav">
+  <span class="nav-pill" id="nav-pill" aria-hidden="true"></span>
+  <button class="nav-i is-on" data-goto="home">
+    <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1Z"/></svg>
+    <span data-i18n="navHome">Bosh sahifa</span>
+  </button>
+  <button class="nav-i" data-goto="deck">
+    <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v18H6.5A2.5 2.5 0 0 1 4 18.5Z"/><path d="M4 17.5h15"/></svg>
+    <span data-i18n="navDeck">So'zlarim</span>
+  </button>
+  <button class="nav-i" data-goto="add">
+    <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+    <span data-i18n="navAdd">Qo'shish</span>
+  </button>
+  <button class="nav-i" data-goto="board">
+    <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 20V11m8 9V4m8 16v-6"/></svg>
+    <span data-i18n="navBoard">Reyting</span>
+  </button>
+  <button class="nav-i" data-goto="settings">
+    <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.1a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4Z"/></svg>
+    <span data-i18n="navSettings">Sozlamalar</span>
+  </button>
+</nav>
+
+<!-- ══════════════════ LANGUAGE SHEET ══════════════════ -->
+<div class="sheet" id="lang-sheet" hidden>
+  <div class="sheet-scrim" id="lang-scrim"></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="lang-title">
+    <span class="sheet-grip" aria-hidden="true"></span>
+    <h2 class="sheet-title" id="lang-title" data-i18n="langTitle">Til</h2>
+    <div class="lang-list" id="lang-list"></div>
+  </div>
+</div>
+
+<!-- ══════════════════ TIMER SHEET ══════════════════ -->
+<div class="sheet" id="pom-sheet" hidden>
+  <div class="sheet-scrim" id="pom-scrim"></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="pom-title">
+    <span class="sheet-grip" aria-hidden="true"></span>
+    <h2 class="sheet-title" id="pom-title" data-i18n="timer">Taymer</h2>
+
+    <div class="pom-dial">
+      <svg viewBox="0 0 120 120" class="pom-ring" aria-hidden="true">
+        <circle class="pom-track" cx="60" cy="60" r="52"/>
+        <circle class="pom-prog" id="pom-prog" cx="60" cy="60" r="52"/>
+      </svg>
+      <div class="pom-read">
+        <span class="pom-time tnum" id="pom-time">25:00</span>
+        <span class="pom-phase" id="pom-phase" data-i18n="pomFocus">Diqqat</span>
+      </div>
+    </div>
+
+    <p class="pom-count" id="pom-count"></p>
+
+    <div class="pom-actions">
+      <button class="btn btn-ghost" id="pom-reset" data-i18n="pomReset">Qayta</button>
+      <button class="btn btn-primary btn-wide" id="pom-toggle" data-i18n="pomStart">Boshlash</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════ POMODORO CELEBRATION ══════════════════ -->
+<div class="pom-over" id="pom-over" hidden>
+  <div class="pom-over-in">
+    <div class="done-mark pom-mark">
+      <div class="burst" id="pom-burst" aria-hidden="true"></div>
+      <svg viewBox="0 0 24 24" class="done-ico" id="pom-over-ico" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
+    </div>
+    <h2 class="done-title" id="pom-over-title">Pomodoro</h2>
+    <p class="done-sub" id="pom-over-sub"></p>
+    <p class="pom-over-time tnum" id="pom-over-time" hidden>05:00</p>
+    <div class="pom-over-actions">
+      <button class="btn btn-ghost" id="pom-over-skip" data-i18n="pomSkip">O'tkazib yuborish</button>
+      <button class="btn btn-primary" id="pom-over-ok" data-i18n="pomRestNow">Endi dam oling</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="i18n.js?v=c3238dd8"></script>
+<script src="app.js?v=82e5df85"></script>
+</body>
+</html>
