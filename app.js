@@ -1945,9 +1945,57 @@ document.addEventListener('keydown', e => {
   closeSheet('pom-sheet');
 });
 
+/* ---------- the one hue ----------
+   Telegram hands every Mini App the accent its owner chose for their client.
+   Borrowing it makes KOKO look like part of their Telegram rather than a page
+   pasted inside it — but custom themes ship some strange button colours, so a
+   value that would disappear against the page is refused and the green stands. */
+function normHex(v) {
+  let s = String(v || '').trim();
+  if (/^#[0-9a-f]{3}$/i.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+  return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : '';
+}
+function relLum(hex) {
+  const ch = [1, 3, 5].map(i => {
+    const v = parseInt(hex.substr(i, 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+function contrast(a, b) {
+  const x = relLum(a), y = relLum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+const BRAND_MIN_CONTRAST = 2.2;   // a large surface, not body text
+
+function applyBrand() {
+  const root = document.documentElement;
+  const drop = () => {
+    root.style.removeProperty('--brand');
+    root.style.removeProperty('--on-brand');
+  };
+  if (!inTelegram || !tg.themeParams) { drop(); return; }
+
+  const brand = normHex(tg.themeParams.button_color);
+  if (!brand) { drop(); return; }
+
+  const pageBg = root.getAttribute('data-theme') === 'dark' ? '#000000' : '#FFFFFF';
+  if (contrast(brand, pageBg) < BRAND_MIN_CONTRAST) { drop(); return; }
+
+  const given = normHex(tg.themeParams.button_text_color);
+  const onBrand = given && contrast(given, brand) >= 3
+    ? given
+    : (relLum(brand) > 0.4 ? '#0A0A0A' : '#FFFFFF');
+
+  root.style.setProperty('--brand', brand);
+  root.style.setProperty('--on-brand', onBrand);
+}
+
 /* ───────────── theme ───────────── */
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
+  applyBrand();                      // contrast is judged against the new background
   const bg = t === 'dark' ? '#000000' : '#FFFFFF';
   document.querySelector('meta[name=theme-color]').setAttribute('content', bg);
   if (tg && atLeast('6.1')) {
@@ -1987,7 +2035,9 @@ if (tg) {
         else go('home');
       });
     }
-    tg.onEvent('themeChanged', () => { if (!db.theme) applyTheme(tg.colorScheme); });
+    tg.onEvent('themeChanged', () => {
+      if (db.theme) applyBrand(); else applyTheme(tg.colorScheme);
+    });
   } catch (e) {}
 }
 

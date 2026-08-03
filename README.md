@@ -268,7 +268,30 @@ setting would eventually fix.
 
 ## Palette
 
-**No hue anywhere.** Two themes that are deliberate mirrors of each other:
+**One hue, three places.** Everything structural is black and white; colour is
+reserved for the two things in the app that are actually about reward:
+
+| Where | Why it earns colour |
+|---|---|
+| The primary button | the action you want people to take |
+| The lit streak flame | the reward for coming back |
+| The *mastered* segment of the mastery bar | the goal made visible |
+
+Nothing else. A test walks the home screen and the nav and fails if any element
+outside those three renders a non-grey colour.
+
+The hue itself is **borrowed from Telegram**: `themeParams.button_color` is the
+accent its owner chose for their own client, so KOKO looks like part of their
+Telegram rather than a page pasted inside it. Every user sees their own colour and
+it costs nothing.
+
+Custom Telegram themes ship some strange values, so it is checked before it is
+used. A `button_color` with less than **2.2:1** contrast against the page would
+disappear, and is refused — the fallback green stands instead. A
+`button_text_color` that would not read on top of the accent is replaced with black
+or white by luminance. Measured on the fallbacks: 9.3:1 in dark, 5.1:1 in light.
+
+The base underneath is unchanged — two themes that are deliberate mirrors:
 
 - **Dark** — `#000` background, `#FFF` type.
 - **Light** — `#FFF` background, `#000` type.
@@ -278,12 +301,12 @@ background, so the app is a true inversion rather than "inverted-ish". `--accent
 is simply the text colour now, and primary surfaces take `--on-primary` — black
 type on a white button, white type on a black one.
 
-Two places where a literal mirror would have been wrong:
+Three places where a literal mirror would have been wrong:
 
-- **The primary button's shadow.** On white, a black button casts a real shadow.
-  On black there is no such thing as a white shadow — a glow there just adds fuzz
-  around something that is already at maximum contrast. `--lift` is a real shadow
-  in light and `none` in dark.
+- **The primary button's shadow.** On white, a black button casts a real shadow. On
+  black a *white* glow was just fuzz around something already at maximum contrast, so
+  `--lift` was `none` there. Now that the button carries a hue it earns a bloom
+  instead: a soft, heavily-inset shadow tinted with `--brand`.
 - **`--sheen`**, the highlight that tracks your finger across the card, is a light
   wash on black and a dark wash on white, where it reads as shading instead.
 

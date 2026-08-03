@@ -65,9 +65,13 @@ html[data-theme="dark"]{
   --shadow-3:0 30px 70px rgba(0,0,0,.9);
   --glow:0 0 0 1px rgba(255,255,255,.1);
   --sheen:rgba(255,255,255,.13);
+  /* The one hue in the app. Overridden at runtime with the accent the user
+     picked in Telegram; this green is the fallback and the floor. */
+  --brand:#35D07F;
+  --on-brand:#04160D;
   /* a white block on black is already maximum emphasis; a glow under it only
      adds fuzz, and a black shadow on black is invisible — so: nothing */
-  --lift:none;
+  --lift:0 12px 34px -16px color-mix(in srgb,var(--brand) 75%,transparent);
 }
 html[data-theme="light"]{
   --bg:#FFFFFF;
@@ -91,6 +95,8 @@ html[data-theme="light"]{
   --shadow-3:0 26px 60px rgba(0,0,0,.18);
   --glow:0 0 0 1px rgba(0,0,0,.1);
   --sheen:rgba(0,0,0,.045);   /* on white paper the highlight reads as shading */
+  --brand:#0A7F49;
+  --on-brand:#FFFFFF;
   --lift:0 10px 28px -9px rgba(0,0,0,.55);
 }
 
@@ -189,7 +195,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .mastery-pct{font-size:15px;font-weight:700}
 .bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--surface-3);gap:2px}
 .bar-seg{display:block;width:0;border-radius:99px;transition:width var(--d-pop) var(--sp-pop)}
-.s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--tone-3)}
+.s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--brand)}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
 
 /* ---------- CTA ---------- */
@@ -197,8 +203,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   position:relative;overflow:hidden;
   width:100%;display:flex;align-items:center;gap:var(--sp-3);
   padding:18px var(--sp-5);border-radius:var(--r-box);
-  background:linear-gradient(135deg,var(--primary-a),var(--primary-b));
-  color:var(--on-primary);text-align:left;
+  background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
+  color:var(--on-brand);text-align:left;
   box-shadow:var(--lift);
   transition:transform var(--d-snap) var(--sp-snap),box-shadow var(--d-fast),opacity var(--d-fast);
   margin-bottom:var(--sp-4);
@@ -364,7 +370,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .btn:active{transform:scale(.965);transition-duration:var(--d-fast)}
 .btn-wide{flex:1;width:100%}
 .btn-primary{
-  background:linear-gradient(135deg,var(--primary-a),var(--primary-b));color:var(--on-primary);
+  background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
+  color:var(--on-brand);
   box-shadow:var(--lift);
 }
 .btn-ghost{background:var(--surface-2);color:var(--dim)}
@@ -709,8 +716,8 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 }
 .streak-pill:active{transform:scale(.92);background:var(--surface-2)}
 .flame{width:19px;height:19px;stroke-width:1.6;color:var(--faint);transition:color var(--d-soft)}
-.streak-pill.lit{color:var(--accent-soft)}
-.streak-pill.lit .flame{color:var(--accent);fill:color-mix(in srgb,var(--accent) 22%,transparent)}
+.streak-pill.lit{color:var(--brand)}
+.streak-pill.lit .flame{color:var(--brand);fill:color-mix(in srgb,var(--brand) 26%,transparent)}
 .timer-btn{position:relative}
 .timer-mini{
   position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);
