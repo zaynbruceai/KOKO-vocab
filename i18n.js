@@ -117,7 +117,9 @@ uz: {
   impRestoreConfirm:'Barcha so‘zlaringiz zaxiradagi {n} tasi bilan almashtirilsinmi?',
   tRestored:'{n} ta so‘z tiklandi',
   boardTitle:'Reyting', boardSoon:'Reyting server ulangach ishga tushadi.',
-  navBoard:'Reyting', boardYou:'Siz', boardRankLbl:'O‘rin', boardLearned:'O‘rganilgan',
+  navBoard:'Reyting', boardYou:'Siz', boardLoading:'Yuklanmoqda…',
+  boardOffline:'Reytingga ulanib bo‘lmadi. Keyinroq urinib ko‘ring.',
+  boardFirst:'Hozircha hech kim yo‘q — birinchi bo‘ling!', boardRankLbl:'O‘rin', boardLearned:'O‘rganilgan',
   tNothing:'Takrorlash uchun so‘z yo‘q',
 },
 
@@ -225,7 +227,9 @@ en: {
   impRestoreConfirm:'Replace all your words with the {n} in this backup?',
   tRestored:'{n} words restored',
   boardTitle:'Leaderboard', boardSoon:'The leaderboard switches on once a server is connected.',
-  navBoard:'Ranking', boardYou:'You', boardRankLbl:'Rank', boardLearned:'Learned',
+  navBoard:'Ranking', boardYou:'You', boardLoading:'Loading…',
+  boardOffline:'Could not reach the leaderboard. Try again in a moment.',
+  boardFirst:'Nobody here yet — be the first.', boardRankLbl:'Rank', boardLearned:'Learned',
   tNothing:'Nothing to review',
 },
 
@@ -333,7 +337,9 @@ ru: {
   impRestoreConfirm:'Заменить все ваши слова на {n} из этой копии?',
   tRestored:'Восстановлено слов: {n}',
   boardTitle:'Рейтинг', boardSoon:'Рейтинг заработает после подключения сервера.',
-  navBoard:'Рейтинг', boardYou:'Вы', boardRankLbl:'Место', boardLearned:'Выучено',
+  navBoard:'Рейтинг', boardYou:'Вы', boardLoading:'Загрузка…',
+  boardOffline:'Не удалось связаться с рейтингом. Попробуйте позже.',
+  boardFirst:'Пока никого — будьте первым!', boardRankLbl:'Место', boardLearned:'Выучено',
   tNothing:'Нечего повторять',
 },
 
@@ -441,7 +447,9 @@ ko: {
   impRestoreConfirm:'모든 단어를 이 백업의 {n}개로 바꿀까요?',
   tRestored:'{n}개 단어를 복원했습니다',
   boardTitle:'순위표', boardSoon:'서버가 연결되면 순위표가 활성화됩니다.',
-  navBoard:'순위', boardYou:'나', boardRankLbl:'순위', boardLearned:'외운 단어',
+  navBoard:'순위', boardYou:'나', boardLoading:'불러오는 중…',
+  boardOffline:'리더보드에 연결하지 못했습니다. 잠시 후 다시 시도하세요.',
+  boardFirst:'아직 아무도 없습니다 — 첫 번째가 되세요!', boardRankLbl:'순위', boardLearned:'외운 단어',
   tNothing:'복습할 단어가 없습니다',
 }
 };

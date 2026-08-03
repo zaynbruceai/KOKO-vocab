@@ -8,6 +8,7 @@ No build step, no dependencies.
 index.html    markup
 styles.css    theme tokens, layout, the flip choreography
 app.js        SRS engine, session logic, Telegram bridge
+leaderboard.js  initData verification, the two API endpoints
 i18n.js       all user-facing strings, in four languages
 server.js     the host — dependency-free, strict CSP
 ```
@@ -162,6 +163,77 @@ is honest rather than silent.
 
 The deck renders **60 rows at a time** with a Show more button — 17,000 rows of DOM
 would not survive a phone. Search runs over the whole deck, not the visible page.
+
+## Leaderboard
+
+Off until you configure it. Unconfigured, `/api/*` answers `503` and the screen keeps
+its honest empty state — exactly as it behaved before.
+
+### Turning it on
+
+Create a project on **Neon or Supabase's free tier** (500 MB; this needs about
+200 bytes per user, so ~2 MB at ten thousand people). Run:
+
+```sql
+create table if not exists leaderboard (
+  tg_id      bigint primary key,
+  name       text not null default '',
+  emoji      text not null default '',
+  learned    int  not null default 0,
+  streak     int  not null default 0,
+  total      int  not null default 0,
+  updated_at timestamptz not null default now()
+);
+create index on leaderboard (learned desc);
+alter table leaderboard enable row level security;
+-- no policies on purpose: only the service_role key reaches this table,
+-- and that key never leaves the server
+```
+
+Then three Railway variables:
+
+| Variable | Where it comes from |
+|---|---|
+| `BOT_TOKEN` | BotFather. Needed to verify signatures — without it writes return 503 |
+| `SUPABASE_URL` | `https://<project>.supabase.co` |
+| `SUPABASE_KEY` | the **service_role** key, server-side only |
+
+Still no npm dependencies: Supabase speaks PostgREST over plain HTTPS and Node has
+had `fetch` built in since 18, so the whole driver is two `fetch` calls.
+
+### What the server refuses to believe
+
+Only one thing is trusted from a client: **Telegram's signature.**
+
+`initData` is verified with HMAC-SHA256 — `secret = HMAC("WebAppData", bot_token)`,
+then `HMAC(secret, sorted key=value lines)`, compared in constant time. A payload
+older than 24 hours is rejected so a captured one cannot be replayed forever.
+
+Everything else in the body is treated as a claim:
+
+- **`tg_id` comes from the signature, never from the body.** Sending someone else's
+  id writes your own row. Tested.
+- Name capped at 24 characters, emoji at 8, counts clamped to sane ceilings.
+- `learned` can never exceed `total` — you cannot know more words than you have.
+- 12 writes per minute per Telegram account, on top of the per-IP limit.
+- Reads are open and never return `tg_id`.
+
+### What it still cannot do
+
+**A reported score can be false.** The app says "I learned 400 words" and the server
+has no way to check. The only real fix is the server owning every review event, which
+turns an offline-first app into an online one. The caps and rate limits make forgery
+tedious rather than impossible; among a study group that is the right trade.
+
+### Bugs this found
+
+Two the mock PostgREST caught that no amount of reading would have:
+
+- `Object.assign({headers}, init)` let a per-call `Prefer` header **replace the
+  credentials**. Every upstream request went out unauthenticated — against real
+  Supabase, a 401 on literally everything.
+- An unrecognised `/api/` path returned without answering, leaving the socket open
+  forever. A free connection leak for anyone who asked twice.
 
 ## Pomodoro
 

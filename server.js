@@ -16,6 +16,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const board = require('./leaderboard');
 
 const PORT = Number(process.env.PORT) || 8000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -188,15 +189,32 @@ const server = http.createServer((req, res) => {
     return send(req, res, 200, 'ok', 'text/plain; charset=utf-8');
   }
 
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    // there is nothing to POST to: no upload endpoint, no API, no form target
-    return send(req, res, 405, 'Method not allowed', 'text/plain; charset=utf-8',
-      { 'Allow': 'GET, HEAD', 'Cache-Control': 'no-store' });
-  }
-
   if (limited(clientIp(req))) {
     return send(req, res, 429, 'Slow down', 'text/plain; charset=utf-8',
       { 'Retry-After': String(Math.ceil(RL_WINDOW_MS / 1000)), 'Cache-Control': 'no-store' });
+  }
+
+  /* the leaderboard is the only thing here that accepts a POST, and it accepts
+     one only when Telegram has signed the caller */
+  if (pathname.startsWith('/api/')) {
+    const fail = (code, err) => {
+      try {
+        res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+        res.end('{"error":"' + err + '"}');
+      } catch (e) {/* already sent */}
+    };
+    // an unrecognised /api/ path must be answered, not left hanging: a socket
+    // that never gets a response is a free connection leak for anyone who asks
+    board.handle(req, res, pathname, query)
+      .then(done => { if (!done) fail(404, 'not-found'); })
+      .catch(() => fail(500, 'server'));
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    // nothing else here takes a body: no uploads, no forms, no other API
+    return send(req, res, 405, 'Method not allowed', 'text/plain; charset=utf-8',
+      { 'Allow': 'GET, HEAD', 'Cache-Control': 'no-store' });
   }
 
   // browsers ask for this even though the icon is a data URI in the markup
@@ -270,6 +288,7 @@ loadAssets();
 server.listen(PORT, HOST, () => {
   console.log('KOKO on http://' + HOST + ':' + PORT +
     '  routes=' + ROUTES.size +
+    '  leaderboard=' + board.DRIVER + (board.enabled() && !board.canWrite() ? ' (read-only: no BOT_TOKEN)' : '') +
     '  trustProxyHops=' + TRUST_HOPS +
     (TRUST_HOPS === 0 ? '  (X-Forwarded-For ignored)' : ''));
 });

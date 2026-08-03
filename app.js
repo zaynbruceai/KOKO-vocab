@@ -300,7 +300,7 @@ function go(name) {
     setTog(!!($('f-harm').value || $('f-scene').value), false);
   }
   if (name === 'import') impEnter();
-  if (name === 'board') renderBoard();
+  if (name === 'board') { renderBoard(); loadBoard(false); }
   if (name === 'settings') renderSettings();
   window.scrollTo(0, 0);
 }
@@ -1052,6 +1052,67 @@ document.addEventListener('visibilitychange', () => {
    app is local-first. Your own row is real, the list below stays honestly
    empty until renderBoardList() is handed rows.
    ═══════════════════════════════════════════ */
+/* ---------- talking to the leaderboard ----------
+   Reads are open; a write carries the raw initData string so the server can
+   check Telegram's signature. The stats are the client's claim, and the server
+   treats them as exactly that — it caps them and it never lets the body say
+   who you are. Everything here degrades to the empty state on failure. */
+let boardState = 'idle';        // idle | loading | ok | off | error
+let boardMine = null;           // my rank, when the server knows it
+let boardAt = 0;                // last successful fetch
+
+const initDataRaw = () => {
+  try { return (tg && typeof tg.initData === 'string') ? tg.initData : ''; }
+  catch (e) { return ''; }
+};
+
+async function reportScore() {
+  const raw = initDataRaw();
+  if (!raw) return null;                 // outside Telegram there is nobody to be
+  try {
+    const res = await fetch('/api/score', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initData: raw,
+        name: db.name || userName || '',
+        emoji: myEmoji(),
+        learned: db.cards.filter(c => c.stage >= 2).length,
+        streak: db.streak || 0,
+        total: db.cards.length,
+      }),
+    });
+    if (!res.ok) return null;
+    const out = await res.json();
+    return out && typeof out.rank === 'number' ? out.rank : null;
+  } catch (e) { return null; }
+}
+
+async function loadBoard(force) {
+  if (boardState === 'loading') return;
+  if (!force && boardState === 'ok' && Date.now() - boardAt < 30000) return;
+
+  boardState = 'loading';
+  renderBoardList(boardRows);
+
+  const rank = await reportScore();       // publish first, so the list includes me
+  if (rank) boardMine = rank;
+
+  try {
+    const res = await fetch('/api/board', { headers: { 'Accept': 'application/json' } });
+    if (res.status === 503) { boardState = 'off'; boardRows = null; }
+    else if (!res.ok) { boardState = 'error'; }
+    else {
+      const out = await res.json();
+      boardRows = (out && Array.isArray(out.rows)) ? out.rows : [];
+      boardState = 'ok';
+      boardAt = Date.now();
+    }
+  } catch (e) { boardState = 'error'; }
+
+  if (current === 'board') renderBoard();
+}
+
 function renderBoard() {
   const learned = db.cards.filter(c => c.stage >= 2).length;
   // with no name set the heading would just repeat the "You" tag below it
@@ -1059,7 +1120,9 @@ function renderBoard() {
   $('you-name').textContent = who || t('boardYou');
   $('you-name').nextElementSibling.hidden = !who;
   paintAvatar($('you-av'), who || t('boardYou'), userPhoto);
-  $('you-rank').textContent = myEmoji();   // the badge is theirs until a rank exists
+  // the emoji holds the badge until the server can tell me where I stand
+  $('you-rank').textContent = boardMine ? '#' + boardMine : myEmoji();
+  $('you-rank').classList.toggle('tnum', !!boardMine);
   countTo($('you-learned'), learned);
   countTo($('you-streak'), db.streak || 0);
   countTo($('you-total'), db.cards.length);
@@ -1072,11 +1135,24 @@ let boardRows = null;
 function renderBoardList(rows) {
   const wrap = $('board-list');
   const has = !!(rows && rows.length);
-  $('board-empty').hidden = has;
-  if (!has) { wrap.innerHTML = ''; return; }
+  const empty = $('board-empty');
+  empty.hidden = has;
+
+  if (!has) {
+    wrap.innerHTML = '';
+    // say which kind of nothing this is, rather than one shrug for all of them
+    empty.querySelector('.empty-sub').textContent =
+      boardState === 'loading' ? t('boardLoading')
+      : boardState === 'error' ? t('boardOffline')
+      : boardState === 'ok' ? t('boardFirst')
+      : t('boardSoon');
+    return;
+  }
+
+  const mine = (db.name || userName || '').trim();
   wrap.innerHTML = rows.map((r, i) => `
-    <div class="board-row">
-      <span class="board-rank tnum">${i + 1}</span>
+    <div class="board-row${(mine && r.name === mine && (r.rank || i + 1) === boardMine) ? ' is-me' : ''}">
+      <span class="board-rank tnum">${esc(String(r.rank || i + 1))}</span>
       ${avatarHTML(r.name, r.photo)}
       <span class="board-name">${esc(r.name)}</span>
       <span class="board-emo">${esc(r.emoji || '')}</span>
