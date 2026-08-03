@@ -142,11 +142,10 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   display:flex;align-items:center;justify-content:space-between;
   gap:var(--sp-3);margin-bottom:var(--sp-5);min-height:44px;
 }
-.greet{font-size:13px;color:var(--dim);letter-spacing:.02em}
+.greet{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app-title{font-size:26px;font-weight:700;letter-spacing:-.02em}
 /* the wordmark is all caps — the tight tracking above is for mixed-case titles
    and makes capitals look cramped, so open it back up */
-.brand{letter-spacing:.07em}
 
 .icon-btn{
   width:44px;height:44px;display:grid;place-items:center;
@@ -192,10 +191,6 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .bar-seg{display:block;width:0;border-radius:99px;transition:width var(--d-pop) var(--sp-pop)}
 .s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--tone-3)}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
-.legend{display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-top:var(--sp-3);font-size:11.5px;color:var(--dim)}
-.legend span{display:flex;align-items:center;gap:6px}
-.dot{width:8px;height:8px;border-radius:99px;display:block}
-.d1{background:var(--tone-1)} .d2{background:var(--tone-2)} .d3{background:var(--tone-3)}
 
 /* ---------- CTA ---------- */
 .cta{
@@ -493,7 +488,11 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   font-size:clamp(48px,17vw,76px);font-weight:700;
   letter-spacing:-.02em;line-height:1.15;text-align:center;word-break:keep-all;
 }
-.ko-word.small{font-size:clamp(26px,7vw,32px);font-weight:500;color:var(--dim);text-align:left}
+.ko-word.small{font-size:clamp(26px,7vw,32px);font-weight:500;color:var(--dim)}
+/* Two auto margins split the leftover height evenly, so the word block sits in
+   the middle of whatever space the mnemonic panel leaves it. No JS, and it
+   re-centres by itself when the panel is folded away. */
+#b-korean{margin-top:auto}
 .tap-hint{
   position:absolute;bottom:var(--sp-5);left:0;right:0;
   display:flex;align-items:center;justify-content:center;gap:7px;
@@ -506,7 +505,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .back{
   /* the 1px push stops the two coplanar faces z-fighting on WebKit */
   transform:rotateY(180deg) translateZ(1px);
-  gap:var(--sp-1);justify-content:flex-start;overflow-y:auto;
+  gap:var(--sp-1);align-items:center;text-align:center;overflow-y:auto;
   background:
     radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--accent) 11%,transparent) 0%,transparent 58%),
     var(--surface);
@@ -520,7 +519,10 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .rom{font-size:14px;color:var(--faint);letter-spacing:.04em;margin-bottom:var(--sp-3)}
 .uz-word{font-size:clamp(28px,8.5vw,36px);font-weight:700;letter-spacing:-.025em;line-height:1.2;margin-bottom:var(--sp-4)}
 
-.mnem{margin-top:auto;display:block;background:var(--surface-2);border-radius:var(--r-box);padding:var(--sp-3) var(--sp-4)}
+/* the panel keeps its own left-aligned reading rhythm — a centred sentence is
+   harder to read, and its card-in-card background already sets it apart */
+.mnem{margin-top:auto;align-self:stretch;text-align:left;background:var(--surface-2);
+  border-radius:var(--r-box);padding:var(--sp-3) var(--sp-4)}
 .mnem-toggle{
   display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);
   width:100%;min-height:38px;
@@ -544,8 +546,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .grade{display:none}
 .grade.show{display:block;animation:riseIn var(--d-soft) var(--sp-soft) both}
 .flip-cta.hide{display:none}
-.grade-q{font-size:12.5px;color:var(--faint);text-align:center;margin-bottom:var(--sp-3)}
-.grade-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2)}
+.grade-btns{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-2)}
 .g{
   position:relative;overflow:hidden;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
@@ -558,9 +559,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .g:active{transform:scale(.93);transition-duration:var(--d-fast)}
 .g:active .ico{transform:scale(1.18)}
 .g-fail:active{background:color-mix(in srgb,var(--tone-1) 16%,var(--surface));color:var(--tone-1)}
-.g-img:active{background:color-mix(in srgb,var(--tone-2) 16%,var(--surface));color:var(--tone-2)}
 .g-ok:active{background:color-mix(in srgb,var(--tone-3) 16%,var(--surface));color:var(--tone-3)}
-.g-fail .ico{color:var(--tone-1)} .g-img .ico{color:var(--tone-2)} .g-ok .ico{color:var(--tone-3)}
+.g-fail .ico{color:var(--tone-1)} .g-ok .ico{color:var(--tone-3)}
 /* confirmation ring on the button you actually chose */
 .g.chosen::after{
   content:"";position:absolute;inset:0;border-radius:inherit;
@@ -1027,3 +1027,49 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 .imp-warn.danger{color:var(--text);font-weight:600}
 
 .empty-note{text-align:center;padding:32px 0}
+
+/* ---------- profile emoji ----------
+   The only colour left in the app, and deliberately so: it belongs to the
+   person, not to the interface. */
+.sec-gap{margin-top:var(--sp-5)}
+.emo-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(46px,1fr));
+  gap:var(--sp-2);margin-bottom:var(--sp-2);
+}
+.emo{
+  aspect-ratio:1;display:grid;place-items:center;font-size:23px;line-height:1;
+  border-radius:var(--r-in);background:var(--surface-2);
+  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast) ease,
+             box-shadow var(--d-fast) ease;
+}
+.emo:active{transform:scale(.88)}
+.emo.on{background:var(--surface-3);box-shadow:inset 0 0 0 2px var(--accent)}
+.you-emo{font-size:24px;line-height:1;padding:6px 10px;font-variant-numeric:normal}
+.board-emo{font-size:16px;line-height:1;flex:none}
+
+/* ---------- printable word list ----------
+   Generating a real PDF in JS would mean embedding a Korean font: megabytes of
+   payload for something every print dialog already does with system fonts. */
+#print-sheet{display:none}
+@media print{
+  html,body{background:#fff !important;color:#000 !important}
+  #app,.nav,.toast,.sheet,.sheet-back,.pom-over{display:none !important}
+  #print-sheet{display:block !important;padding:0;font-size:11pt;color:#000}
+  .pr-head{display:flex;align-items:baseline;justify-content:space-between;
+    border-bottom:2px solid #000;padding-bottom:6pt;margin-bottom:10pt}
+  .pr-title{font-size:18pt;font-weight:800;letter-spacing:.04em}
+  .pr-meta{font-size:9pt;color:#555}
+  .pr-tbl{width:100%;border-collapse:collapse}
+  .pr-tbl th{font-size:8.5pt;text-transform:uppercase;letter-spacing:.06em;
+    text-align:left;padding:0 6pt 4pt 0;border-bottom:1px solid #999;color:#444}
+  .pr-tbl td{padding:5pt 6pt 5pt 0;border-bottom:1px solid #e2e2e2;vertical-align:top}
+  .pr-tbl tr{break-inside:avoid}
+  .pr-n{width:34pt;color:#666;font-variant-numeric:tabular-nums}
+  .pr-ko{font-family:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+    font-size:13pt;font-weight:700;white-space:nowrap}
+  .pr-rom{font-size:9.5pt;color:#666;white-space:nowrap}
+  .pr-tr{font-weight:600}
+  .pr-mn{font-size:9.5pt;color:#555}
+  thead{display:table-header-group}          /* repeat the header on every page */
+  @page{margin:14mm}
+}

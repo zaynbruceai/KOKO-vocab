@@ -76,8 +76,7 @@ uz: {
   tapHint:'Javobni ko‘rish uchun bosing', seeAnswer:'Javobni ko‘rish',
   showImg:'Obrazni ko‘rsatish', hideImg:'Obrazni yashirish',
   noImg:'Bu so‘zga hali obraz o‘ylanmagan.',
-  gradeQ:'Qanday esladingiz?',
-  gFail:'Eslay olmadim', gImage:'Obraz orqali', gDirect:'O‘zim esladim',
+  gFail:'Eslay olmadim', gDirect:'O‘zim esladim',
 
   doneTitle:'Mashq tugadi',
   doneGood:'Ko‘pchiligini obrazsiz esladingiz — zo‘r!',
@@ -103,7 +102,9 @@ uz: {
   pomMore:'{n} ta pomodoro. Siz ravon bo‘lib boryapsiz.',
   navSettings:'Sozlamalar', setName:'Ismingiz', setNameHelp:'Reytingda shu ism ko‘rinadi',
   setAppearance:'Ko‘rinish', setTheme:'Mavzu', setDark:'Qorong‘i', setLight:'Yorug‘',
+  setEmoji:'Belgingiz', setEmojiHelp:'Reytingda ismingiz yonida ko‘rinadi',
   setLang:'Til', setTimerSec:'Pomodoro', setData:'Ma’lumotlar',
+  setWords:'So‘zlar ro‘yxati (PDF)', tWordsFile:'Ro‘yxat fayli yuklandi — uni ochib chop eting',
   setExport:'Zaxira nusxa olish', setReset:'Hammasini o‘chirish',
   setResetConfirm:'Barcha so‘zlar va statistika o‘chiriladi. Davom etasizmi?',
   minShort:'daq', tExported:'Zaxira nusxa yuklandi', tNameSaved:'Ism saqlandi',
@@ -183,8 +184,7 @@ en: {
   tapHint:'Tap to see the answer', seeAnswer:'See the answer',
   showImg:'Show the image', hideImg:'Hide the image',
   noImg:'No image has been invented for this word yet.',
-  gradeQ:'How did you recall it?',
-  gFail:'Couldn’t recall', gImage:'Via the image', gDirect:'On my own',
+  gFail:'Couldn’t recall', gDirect:'On my own',
 
   doneTitle:'Session complete',
   doneGood:'You recalled most of them without the image — excellent!',
@@ -210,7 +210,9 @@ en: {
   pomMore:'{n} pomodoros. You’re getting fluent.',
   navSettings:'Settings', setName:'Your name', setNameHelp:'The name shown on the leaderboard',
   setAppearance:'Appearance', setTheme:'Theme', setDark:'Dark', setLight:'Light',
+  setEmoji:'Your emoji', setEmojiHelp:'Shown next to your name on the leaderboard',
   setLang:'Language', setTimerSec:'Pomodoro', setData:'Data',
+  setWords:'My word list (PDF)', tWordsFile:'List downloaded — open it and print to PDF',
   setExport:'Export a backup', setReset:'Delete everything',
   setResetConfirm:'This deletes every word and all statistics. Continue?',
   minShort:'min', tExported:'Backup downloaded', tNameSaved:'Name saved',
@@ -290,8 +292,7 @@ ru: {
   tapHint:'Нажмите, чтобы увидеть ответ', seeAnswer:'Показать ответ',
   showImg:'Показать образ', hideImg:'Скрыть образ',
   noImg:'Для этого слова образ ещё не придуман.',
-  gradeQ:'Как вы вспомнили?',
-  gFail:'Не вспомнил', gImage:'Через образ', gDirect:'Сам вспомнил',
+  gFail:'Не вспомнил', gDirect:'Сам вспомнил',
 
   doneTitle:'Тренировка окончена',
   doneGood:'Большинство вспомнили без образа — отлично!',
@@ -317,7 +318,9 @@ ru: {
   pomMore:'{n} помидоров. Вы становитесь свободнее.',
   navSettings:'Настройки', setName:'Ваше имя', setNameHelp:'Это имя видно в рейтинге',
   setAppearance:'Внешний вид', setTheme:'Тема', setDark:'Тёмная', setLight:'Светлая',
+  setEmoji:'Ваш эмодзи', setEmojiHelp:'Показывается рядом с именем в рейтинге',
   setLang:'Язык', setTimerSec:'Помодоро', setData:'Данные',
+  setWords:'Список слов (PDF)', tWordsFile:'Файл скачан — откройте и распечатайте',
   setExport:'Скачать резервную копию', setReset:'Удалить всё',
   setResetConfirm:'Будут удалены все слова и статистика. Продолжить?',
   minShort:'мин', tExported:'Копия скачана', tNameSaved:'Имя сохранено',
@@ -397,8 +400,7 @@ ko: {
   tapHint:'답을 보려면 누르세요', seeAnswer:'답 보기',
   showImg:'이미지 보기', hideImg:'이미지 숨기기',
   noImg:'이 단어에는 아직 이미지가 없습니다.',
-  gradeQ:'어떻게 기억했나요?',
-  gFail:'기억 못 함', gImage:'이미지로', gDirect:'스스로',
+  gFail:'기억 못 함', gDirect:'스스로',
 
   doneTitle:'학습 완료',
   doneGood:'대부분 이미지 없이 기억했습니다 — 훌륭해요!',
@@ -424,7 +426,9 @@ ko: {
   pomMore:'뽀모도로 {n}개. 점점 유창해지고 있습니다.',
   navSettings:'설정', setName:'이름', setNameHelp:'순위표에 표시되는 이름입니다',
   setAppearance:'화면', setTheme:'테마', setDark:'다크', setLight:'라이트',
+  setEmoji:'나의 이모지', setEmojiHelp:'리더보드에서 이름 옆에 표시됩니다',
   setLang:'언어', setTimerSec:'뽀모도로', setData:'데이터',
+  setWords:'단어 목록 (PDF)', tWordsFile:'파일을 내려받았습니다 — 열어서 인쇄하세요',
   setExport:'백업 내보내기', setReset:'전체 삭제',
   setResetConfirm:'모든 단어와 통계가 삭제됩니다. 계속할까요?',
   minShort:'분', tExported:'백업을 내려받았습니다', tNameSaved:'이름이 저장되었습니다',
@@ -451,46 +455,6 @@ const EXAMPLE = {
   ko: { korean:'학교', rom:'hakkyo', tr:'학교',    harm:'하키',   scene:'학교 운동장에서 하키를 한다' }
 };
 
-/* Seven demo cards, re-harmonized for each language. */
-const SEEDS = {
-  uz: [
-    { korean:'학교',   romanization:'hakkyo',     translation:'maktab',     harmonization:'xokkey',  scene:'Maktab hovlisida xokkey o‘ynayapman' },
-    { korean:'만나다', romanization:'mannada',    translation:'uchrashmoq', harmonization:'vanna',   scene:'Vannaning ichida do‘stim bilan uchrashdim' },
-    { korean:'기침',   romanization:'gichim',     translation:'yo‘tal',     harmonization:'kimchi',  scene:'Kimchi yeb, qattiq yo‘talib qoldim' },
-    { korean:'자동차', romanization:'jadongcha',  translation:'mashina',    harmonization:'olcha',   scene:'Mashinaning salonini to‘la olchaga to‘ldirdim' },
-    { korean:'초록색', romanization:'choroksaek', translation:'yashil',     harmonization:'cho‘loq', scene:'Cho‘loq odam yashil maysaga yiqildi' },
-    { korean:'물',     romanization:'mul',        translation:'suv',        harmonization:'mo‘l',    scene:'Jo‘mrakdan mo‘l-ko‘l suv oqyapti' },
-    { korean:'시간',   romanization:'sigan',      translation:'vaqt',       harmonization:'sigir',   scene:'Sigir devordagi soatga qarab vaqtni kutyapti' }
-  ],
-  en: [
-    { korean:'학교',   romanization:'hakkyo',     translation:'school',   harmonization:'hockey',        scene:'Playing hockey in the school yard' },
-    { korean:'만나다', romanization:'mannada',    translation:'to meet',  harmonization:'banana',        scene:'I met my friend who was holding a huge banana' },
-    { korean:'기침',   romanization:'gichim',     translation:'a cough',  harmonization:'kimchi',        scene:'Ate kimchi and started coughing hard' },
-    { korean:'자동차', romanization:'jadongcha',  translation:'car',      harmonization:'cha-cha',       scene:'A car dancing the cha-cha down the street' },
-    { korean:'초록색', romanization:'choroksaek', translation:'green',    harmonization:'chocolate sack', scene:'A sack of green chocolate split open on the grass' },
-    { korean:'물',     romanization:'mul',        translation:'water',    harmonization:'mule',          scene:'A mule drinking water straight from the tap' },
-    { korean:'시간',   romanization:'sigan',      translation:'time',     harmonization:'seagull',       scene:'A seagull staring at the clock, waiting' }
-  ],
-  ru: [
-    { korean:'학교',   romanization:'hakkyo',     translation:'школа',      harmonization:'хоккей',  scene:'Играю в хоккей на школьном дворе' },
-    { korean:'만나다', romanization:'mannada',    translation:'встречать',  harmonization:'ванна',   scene:'Встретил друга прямо в ванне' },
-    { korean:'기침',   romanization:'gichim',     translation:'кашель',     harmonization:'кимчи',   scene:'Поел кимчи и сильно закашлялся' },
-    { korean:'자동차', romanization:'jadongcha',  translation:'машина',     harmonization:'алыча',   scene:'Набил машину алычой до самой крыши' },
-    { korean:'초록색', romanization:'choroksaek', translation:'зелёный',    harmonization:'хромой',  scene:'Хромой человек упал на зелёную траву' },
-    { korean:'물',     romanization:'mul',        translation:'вода',       harmonization:'мул',     scene:'Мул пьёт воду прямо из крана' },
-    { korean:'시간',   romanization:'sigan',      translation:'время',      harmonization:'сигара',  scene:'Куришь сигару и смотришь на часы' }
-  ],
-  ko: [
-    { korean:'학교',   romanization:'hakkyo',     translation:'학교',   harmonization:'하키',   scene:'학교 운동장에서 하키를 한다' },
-    { korean:'만나다', romanization:'mannada',    translation:'만나다', harmonization:'바나나', scene:'바나나를 들고 있는 친구를 만났다' },
-    { korean:'기침',   romanization:'gichim',     translation:'기침',   harmonization:'김치',   scene:'김치를 먹고 기침이 심하게 났다' },
-    { korean:'자동차', romanization:'jadongcha',  translation:'자동차', harmonization:'차',     scene:'자동차 안에서 따뜻한 차를 마신다' },
-    { korean:'초록색', romanization:'choroksaek', translation:'초록색', harmonization:'초콜릿', scene:'초록색 초콜릿 자루가 잔디밭에 쏟아졌다' },
-    { korean:'물',     romanization:'mul',        translation:'물',     harmonization:'무',     scene:'무를 물에 담가 씻는다' },
-    { korean:'시간',   romanization:'sigan',      translation:'시간',   harmonization:'시가',   scene:'시가를 피우며 시계를 본다' }
-  ]
-};
-
 const LIST = ['uz', 'en', 'ru', 'ko'];
 
 /* Telegram gives BCP-47ish codes; map anything unknown onto our four. */
@@ -503,5 +467,5 @@ function detect(raw) {
   return 'uz';
 }
 
-return { T, SEEDS, EXAMPLE, NAMES, CODES, LIST, detect };
+return { T, EXAMPLE, NAMES, CODES, LIST, detect };
 })();

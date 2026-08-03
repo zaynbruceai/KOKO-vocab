@@ -352,7 +352,8 @@ npm start          # node server.js
 Open `http://localhost:8000`. It works as a plain website; the Telegram-specific
 parts (haptics, back button, theme sync) simply no-op outside Telegram.
 
-Seven seed words from the course are preloaded so there's something to test.
+The deck starts **empty** — a new user should not open "My words" and find seven
+words they never added, numbered ahead of their own #1.
 
 Run it through `server.js` rather than `python -m http.server`, or you are testing
 without the CSP and cache headers that production sends.
@@ -554,6 +555,17 @@ server-side against your bot token (never trust `initDataUnsafe` on the server).
 
 Replacing `load()` / `save()` in `app.js` with `fetch` calls is the whole migration —
 nothing else touches storage.
+
+### The word list
+
+**Settings → Data → My word list (PDF)** builds a printable table — every word
+numbered `#1` upward in the order it was added, with pronunciation, translation and
+mnemonic — and opens the print dialog, where every platform offers *Save as PDF*.
+
+Generating a PDF in JavaScript was the obvious idea and the wrong one: Hangul needs an
+embedded CJK font, which is megabytes of payload for something the print dialog
+already does with system fonts. Where a WebView has no print dialog, the same table
+downloads as a **self-contained HTML file** that opens and prints anywhere.
 
 ### Export
 

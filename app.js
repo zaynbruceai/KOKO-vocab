@@ -54,12 +54,11 @@ const TAP_SLOP = 14;       // px of travel still counted as a tap
 
 /* ───────────── storage ───────────── */
 const DEFAULTS = {
-  cards: [], theme: null, lang: null, seeded: false,
+  cards: [], theme: null, lang: null,
   nextSeq: 1,            // lifetime word counter — never renumbers on delete
   streak: 0, lastDay: '',
   pomCount: 0, focusMin: 25, restMin: 5,
-  name: '',
-  togOpen: true          // is the mnemonic block on the add form unfolded
+  name: '', emoji: ''
 };
 let db = Object.assign({}, DEFAULTS);
 
@@ -70,14 +69,6 @@ function load() {
   } catch (e) {/* corrupt or blocked */}
 }
 
-/* demo cards are re-harmonized per language, so this runs after lang is resolved */
-function seedIfNeeded() {
-  if (db.seeded) return;
-  const now = Date.now();
-  db.cards = (I.SEEDS[lang] || I.SEEDS.uz).map((s, i) => newCard(s, now + i));
-  db.seeded = true;
-  save();
-}
 let warnedFull = false;
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
@@ -142,11 +133,6 @@ function applyGrade(c, g) {
     c.interval = 0;
     c.stage = 1;
     c.due = now + 10 * 60000;
-  } else if (g === 'image') {
-    c.failStreak = 0;
-    c.stage = c.stage >= 3 ? 2 : Math.max(1, c.stage);
-    c.interval = c.interval === 0 ? 1 : Math.max(1, Math.round(c.interval * Math.max(1.25, c.ease - 0.7)));
-    c.due = now + c.interval * DAY;
   } else {
     // a clean unaided recall walks the mark back: !! -> ! -> none
     c.failStreak = 0;
@@ -226,6 +212,14 @@ function countTo(el, to, dur) {
   requestAnimationFrame(step);
 }
 
+/* A curated set rather than the system keyboard: a picker that always renders
+   the same on every device, and a value we can bound. */
+const EMOJIS = ['🙂','😎','🤩','😕','😭','🤔','😤','🥳',
+                '🔥','🚀','💪','🎯','🧠','📚','⭐','🏆',
+                '🌘','☕','🐯','🦊','🐧','🌸','🍀','⚡'];
+const DEFAULT_EMOJI = EMOJIS[0];
+const myEmoji = () => db.emoji || DEFAULT_EMOJI;
+
 /* ---------- avatars ---------- */
 function initialsOf(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
@@ -298,7 +292,13 @@ function go(name) {
 
   if (name === 'home') renderHome();
   if (name === 'deck') renderDeck();
-  if (name === 'add') $('next-seq').textContent = '#' + (db.nextSeq || 1);
+  if (name === 'add') {
+    $('next-seq').textContent = '#' + (db.nextSeq || 1);
+    // folded on every arrival, not just on reset: it is optional and it is tall.
+    // The one exception is a word that already carries a mnemonic — openEdit has
+    // filled the fields by now, so their contents decide.
+    setTog(!!($('f-harm').value || $('f-scene').value), false);
+  }
   if (name === 'import') impEnter();
   if (name === 'board') renderBoard();
   if (name === 'settings') renderSettings();
@@ -475,9 +475,6 @@ function openEdit(card) {
   $('f-uz').value = card.translation;
   $('f-harm').value = card.harmonization || '';
   $('f-scene').value = card.scene || '';
-  /* a word that already carries a mnemonic opens with it in view — you cannot
-     edit what you cannot see. The saved preference is left alone. */
-  setTog(!!(card.harmonization || card.scene) || db.togOpen !== false, false);
   clearErrors();
   go('add');
 }
@@ -487,7 +484,7 @@ function resetForm() {
   $('add-title').textContent = t('addNew');
   $('btn-cancel').hidden = true;
   $('form-add').reset();
-  setTog(db.togOpen !== false, false);   // back to however the user left it
+  setTog(false, false);                  // optional, so it starts folded away
   clearErrors();
 }
 
@@ -564,7 +561,6 @@ $('tog-head').addEventListener('click', () => {
   const open = $('tog-block').classList.contains('collapsed');
   haptic('select');
   setTog(open, true);
-  db.togOpen = open; save();
 });
 $('f-harm').addEventListener('input', markTog);
 $('f-scene').addEventListener('input', markTog);
@@ -875,8 +871,7 @@ document.addEventListener('keydown', e => {
   if (!flipped && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); doFlip(true); return; }
   if (flipped) {
     if (e.key === '1') gradeCard('fail');
-    if (e.key === '2') gradeCard('image');
-    if (e.key === '3') gradeCard('direct');
+    if (e.key === '2') gradeCard('direct');
   }
 });
 
@@ -1064,7 +1059,7 @@ function renderBoard() {
   $('you-name').textContent = who || t('boardYou');
   $('you-name').nextElementSibling.hidden = !who;
   paintAvatar($('you-av'), who || t('boardYou'), userPhoto);
-  $('you-rank').textContent = '\u2014';       // no server, so no rank yet
+  $('you-rank').textContent = myEmoji();   // the badge is theirs until a rank exists
   countTo($('you-learned'), learned);
   countTo($('you-streak'), db.streak || 0);
   countTo($('you-total'), db.cards.length);
@@ -1084,14 +1079,33 @@ function renderBoardList(rows) {
       <span class="board-rank tnum">${i + 1}</span>
       ${avatarHTML(r.name, r.photo)}
       <span class="board-name">${esc(r.name)}</span>
+      <span class="board-emo">${esc(r.emoji || '')}</span>
       <span class="board-score tnum">${esc(String(r.learned))}</span>
     </div>`).join('');
   stagger(wrap.querySelectorAll('.board-row'), 30, 300);
 }
 
 /* ═══════════════ SETTINGS ═══════════════ */
+function buildEmojis() {
+  const cur = myEmoji();
+  $('emo-grid').innerHTML = EMOJIS.map(e =>
+    '<button type="button" class="emo' + (e === cur ? ' on' : '') + '" data-emo="' + esc(e) +
+    '" role="radio" aria-checked="' + (e === cur) + '">' + esc(e) + '</button>').join('');
+}
+
+$('emo-grid').addEventListener('click', e => {
+  const b = e.target.closest('[data-emo]');
+  if (!b) return;
+  db.emoji = b.dataset.emo;
+  save();
+  haptic('select');
+  buildEmojis();
+  $('you-rank').textContent = myEmoji();
+});
+
 function renderSettings() {
   $('f-name').value = db.name || userName || '';
+  buildEmojis();
   paintAvatar($('set-av'), db.name || userName || '?', userPhoto);
   $('lang-now').textContent = I.NAMES[lang];
   const theme = document.documentElement.getAttribute('data-theme');
@@ -1144,9 +1158,9 @@ function backupName() {
   return 'koko-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.json';
 }
 
-function tryDownload(text, name) {
+function tryDownload(text, name, type) {
   try {
-    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([text], { type: type || 'application/json' }));
     const el = document.createElement('a');
     el.href = url; el.download = name; el.rel = 'noopener';
     document.body.appendChild(el); el.click(); el.remove();
@@ -1174,6 +1188,83 @@ async function tryCopy(text) {
     return ok;
   } catch (e) { return false; }
 }
+
+/* The words a person actually collected, numbered #1..#N in the order they were
+   added — the thing you would print out and keep. */
+function wordListHTML(standalone) {
+  const rows = db.cards.slice().sort((x, y) => (x.seq || 0) - (y.seq || 0));
+  let when = '';
+  try { when = new Date().toLocaleDateString(); } catch (e) {}
+
+  const body = rows.map(c => '<tr>' +
+    '<td class="pr-n">' + esc(String(c.seq || '')) + '</td>' +
+    '<td class="pr-ko" lang="ko">' + esc(c.korean) + '</td>' +
+    '<td class="pr-rom">' + esc(c.romanization || '') + '</td>' +
+    '<td class="pr-tr">' + esc(c.translation) + '</td>' +
+    '<td class="pr-mn">' + esc([c.harmonization, c.scene].filter(Boolean).join(' \u00b7 ')) + '</td>' +
+    '</tr>').join('');
+
+  const inner =
+    '<div class="pr-head"><span class="pr-title">KOKO</span>' +
+    '<span class="pr-meta">' + esc(t('impBackupSub', { n: rows.length })) +
+    (when ? ' \u00b7 ' + esc(when) : '') + '</span></div>' +
+    '<table class="pr-tbl"><thead><tr>' +
+    '<th class="pr-n">#</th><th>' + esc(t('fKorean')) + '</th><th>' + esc(t('fRom')) +
+    '</th><th>' + esc(t('fUz')) + '</th><th>' + esc(t('mnemonic')) + '</th>' +
+    '</tr></thead><tbody>' + body + '</tbody></table>';
+
+  if (!standalone) return inner;
+
+  /* a self-contained file, for clients whose WebView has no print dialog */
+  return '<!doctype html><html lang="' + esc(I.T[lang].htmlLang) + '"><head>' +
+    '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>KOKO</title><style>' + PRINT_CSS + '</style></head>' +
+    '<body><div id="print-sheet">' + inner + '</div></body></html>';
+}
+
+/* the print rules, lifted out of the page so the standalone file carries them */
+const PRINT_CSS = [
+  'body{margin:20px;background:#fff;color:#000;font-family:system-ui,-apple-system,sans-serif;font-size:11pt}',
+  '.pr-head{display:flex;align-items:baseline;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}',
+  '.pr-title{font-size:20px;font-weight:800;letter-spacing:.04em}',
+  '.pr-meta{font-size:11px;color:#555}',
+  '.pr-tbl{width:100%;border-collapse:collapse}',
+  '.pr-tbl th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;text-align:left;padding:0 8px 5px 0;border-bottom:1px solid #999;color:#444}',
+  '.pr-tbl td{padding:6px 8px 6px 0;border-bottom:1px solid #e2e2e2;vertical-align:top}',
+  '.pr-tbl tr{break-inside:avoid}',
+  '.pr-n{width:44px;color:#666}',
+  '.pr-ko{font-family:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:15px;font-weight:700;white-space:nowrap}',
+  '.pr-rom{font-size:12px;color:#666;white-space:nowrap}',
+  '.pr-tr{font-weight:600}',
+  '.pr-mn{font-size:12px;color:#555}',
+  'thead{display:table-header-group}',
+  '@page{margin:14mm}',
+].join('');
+
+function exportWords() {
+  if (!db.cards.length) { toast(t('impNone')); haptic('notify', 'warning'); return; }
+  const sheet = $('print-sheet');
+  sheet.innerHTML = wordListHTML(false);
+
+  const stamp = backupName().slice(5, 15);      // YYYY-MM-DD
+  const title = document.title;
+  document.title = 'koko-words-' + stamp;       // most browsers name the PDF after this
+
+  let printed = false;
+  try {
+    if (typeof window.print === 'function') { window.print(); printed = true; }
+  } catch (e) {/* a WebView with no print dialog */}
+  setTimeout(() => { document.title = title; sheet.innerHTML = ''; }, 1500);
+
+  if (printed) { haptic('notify', 'success'); return; }
+  /* no dialog here, so hand over a file they can open and print anywhere */
+  if (tryDownload(wordListHTML(true), 'koko-words-' + stamp + '.html', 'text/html')) {
+    toast(t('tWordsFile')); haptic('notify', 'success'); return;
+  }
+  toast(t('tExpFail')); haptic('notify', 'error');
+}
+
+$('btn-words').addEventListener('click', exportWords);
 
 async function exportBackup() {
   let text;
@@ -1507,16 +1598,15 @@ function impRestore() {
       });
     next.cards.forEach(c => { if (!c.seq) c.seq = ++maxSeq; });
     next.nextSeq = Math.max(clampInt(next.nextSeq, 1, 1e9, 1), maxSeq + 1);
-    next.seeded = true;                    // never re-seed over a restore
     next.theme = (next.theme === 'dark' || next.theme === 'light') ? next.theme : null;
     next.lang = I.T[next.lang] ? next.lang : null;
     next.name = clampStr(next.name, 24);
+    next.emoji = EMOJIS.indexOf(next.emoji) >= 0 ? next.emoji : '';
     next.focusMin = clampInt(next.focusMin, 1, 180, 25);
     next.restMin = clampInt(next.restMin, 1, 120, 5);
     next.streak = clampInt(next.streak, 0, 1e6, 0);
     next.pomCount = clampInt(next.pomCount, 0, 1e7, 0);
     next.lastDay = clampStr(next.lastDay, 10);
-    next.togOpen = next.togOpen !== false;
 
     const before = db;
     db = next;
@@ -1877,7 +1967,6 @@ if (tgUser && tgUser.first_name) userName = tgUser.first_name;
 if (tgUser && tgUser.photo_url) userPhoto = tgUser.photo_url;
 lang = db.lang || I.detect(
   (inTelegram && tgUser && tgUser.language_code) || navigator.language || 'uz');
-seedIfNeeded();
 applyLang(lang);
 
 const sysTheme = inTelegram && tg.colorScheme ? tg.colorScheme
