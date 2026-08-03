@@ -2,31 +2,36 @@
 
 Telegram Mini App for learning Korean vocabulary with the **TOG method**
 (Tarjima → Obraz → Garmoniya). Uzbek, English, Russian and Korean interface.
-No build step, no dependencies — four static files.
+No build step, no dependencies.
 
 ```
 index.html    markup
 styles.css    theme tokens, layout, the flip choreography
 app.js        SRS engine, session logic, Telegram bridge
-i18n.js       all user-facing strings, per-language seed decks
+i18n.js       all user-facing strings, in four languages
+server.js     the host — dependency-free, strict CSP
 ```
 
 ---
 
 ## What makes it different from Anki
 
-Ordinary SRS grades *whether* you remembered. KOKO grades **how**:
+Ordinary SRS asks you to rate your own confidence on four buttons. KOKO asks one
+question with two answers:
 
-| Button | Meaning | Effect |
-|---|---|---|
-| Eslay olmadim | Failed | Card resets, returns in 10 min and again later in the session |
-| Obraz orqali | Recalled *through* the mnemonic image | Slow interval growth, stays image-dependent |
-| O'zim esladim | Recalled directly, image not needed | Stage up, fast interval growth |
+| Button | Effect |
+|---|---|
+| Eslay olmadim | Card resets, returns in 10 min and again later in the session |
+| O'zim esladim | Stage up, interval grows, any `!` mark walks back one step |
 
 Cards move through four stages: **Yangi → Obraz bilan → Mustaqil → Avtomatik**.
 Once a card reaches *Mustaqil*, the back face **hides the image by default** — the
 mnemonic is scaffolding, and scaffolding is meant to come down. It's one tap away
 if you stumble.
+
+There was a third button once, *Obraz orqali* — "I got it, but only through the
+image". It carried the scaffold-decay signal directly. It was cut because two
+choices is what people were actually making, and the stage still moves without it.
 
 ---
 
@@ -66,21 +71,21 @@ turns out to be too rare in practice.
 
 Korean word, pronunciation and translation are always visible. The **Mnemonika**
 block underneath — sound-alike word, image, and the tips — collapses to a single bar
-when you tap its header, and the app remembers the choice in `db.togOpen`.
+when you tap its header.
 
-It opens by default, because the harmonization *is* the method and a form that hides
-it teaches people to skip it. But five fields at once is what makes a beginner freeze,
-so the fold is there the moment they want it.
+It is **folded on every arrival at the form**, not just the first. It is optional and
+it is tall, and a beginner meeting five fields at once freezes. Opening it once is a
+decision about one word, not a new default.
 
 Three details that matter:
 
 - Collapsed is **purely visual** — the inputs stay in the form and still save, so
   folding the block can never lose what someone already typed.
-- A folded block holding text shows a **gold dot** next to the title, so nothing
-  hides silently.
-- Editing a word that already has a mnemonic **force-opens** the block regardless of
-  the saved preference — you can't edit what you can't see. That doesn't overwrite
-  the preference for the next new word.
+- A folded block holding text shows a **dot** next to the title, so nothing hides
+  silently.
+- Editing a word that already has a mnemonic **opens the block** — you can't edit
+  what you can't see. The decision is made from the field contents inside `go()`,
+  after `openEdit()` has filled them.
 
 The panel is folded with `grid-template-rows: 1fr → 0fr`, which animates to the
 content's real height without measuring it in JS. The gap under the header is a
