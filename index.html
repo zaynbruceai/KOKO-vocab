@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=b45601e1">
+<link rel="stylesheet" href="styles.css?v=6a2e7464">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -386,7 +386,6 @@
               <!-- FRONT -->
               <div class="face front" id="face-front">
                 <span class="sheen" aria-hidden="true"></span>
-                <span class="stage-tag" id="tag-front"></span>
                 <span class="card-no tnum" id="card-no">1</span>
                 <p class="ko-word" lang="ko" id="c-korean">학교</p>
                 <button type="button" class="say" id="say-front" data-i18n-aria="speak">
@@ -429,13 +428,11 @@
 
     <div class="grade" id="grade">
       <div class="grade-btns">
-        <button class="g g-fail" data-g="fail">
+        <button class="g g-fail" data-g="fail" data-i18n-aria="gFail">
           <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M8 8l8 8M16 8l-8 8"/></svg>
-          <span data-i18n="gFail">Eslay olmadim</span>
         </button>
-        <button class="g g-ok" data-g="direct">
+        <button class="g g-ok" data-g="direct" data-i18n-aria="gDirect">
           <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>
-          <span data-i18n="gDirect">O'zim esladim</span>
         </button>
       </div>
     </div>
@@ -548,6 +545,6 @@
 <div id="print-sheet" aria-hidden="true"></div>
 
 <script src="i18n.js?v=157f4816"></script>
-<script src="app.js?v=62b10e10"></script>
+<script src="app.js?v=fc580079"></script>
 </body>
 </html>

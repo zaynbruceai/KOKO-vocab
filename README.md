@@ -36,6 +36,25 @@ choices is what people were actually making, and the stage still moves without i
 
 ---
 
+## What the card does not show
+
+Three things were taken off the card, each because it answered a question nobody
+was asking:
+
+- **The stage tag** (`ON MY OWN`, `WITH IMAGE`) in the top-left. It described the
+  card's SRS state to someone who only wanted to read a word.
+- **The grade labels.** Two icons remain — a red cross and a green tick, at 34px.
+  The words were repeating what the marks already said in every language at once.
+  The labels moved to `aria-label`, so a screen reader still gets them.
+- **The mnemonic, until it is asked for.** The back opens with the answer and a
+  shut *Show the image* bar; seeing both at once costs the retrieval that makes the
+  method work. A card with no mnemonic hides the bar entirely rather than offering
+  a toggle that reveals nothing.
+
+This replaced the old scaffold-decay behaviour, where the image auto-hid once a card
+reached *Mustaqil*. Always shut is simpler and stricter, and it does not depend on
+the learner trusting a stage they cannot see.
+
 ## Hearing the word
 
 A speaker button under the Korean word on the card front. It uses **Web Speech**, the
@@ -430,17 +449,18 @@ setting would eventually fix.
 
 ## Palette
 
-**One hue, three places.** Everything structural is black and white; colour is
-reserved for the two things in the app that are actually about reward:
+**Monochrome, with colour where it means something.** Everything structural is black
+and white. Colour appears in a fixed, tested set of places:
 
-| Where | Why it earns colour |
-|---|---|
-| The primary button | the action you want people to take |
-| The lit streak flame | the reward for coming back |
-| The *mastered* segment of the mastery bar | the goal made visible |
+| Where | Colour | Why it earns it |
+|---|---|---|
+| Primary button, selected segment, running timer, your leaderboard card | `--brand` green | the action, and the app's own mark |
+| The *mastered* bar segment | `--brand` green | the goal made visible |
+| The lit streak flame | `--fire` amber | a streak is a fire, and a fire is not green |
+| The grade buttons | `--no` red, `--yes` green | wrong and right, the one pairing nobody has to be taught |
 
 Nothing else. A test walks the home screen and the nav and fails if any element
-outside those three renders a non-grey colour.
+outside that set renders a non-grey colour.
 
 The hue is a fixed **green** — `#35D07F` on dark, `#0A7F49` on light, giving 9.3:1
 and 5.1:1 against the type that sits on it.

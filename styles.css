@@ -69,6 +69,11 @@ html[data-theme="dark"]{
      picked in Telegram; this green is the fallback and the floor. */
   --brand:#35D07F;
   --on-brand:#04160D;
+  /* right and wrong. The only other colour in the app, and the one pairing
+     everybody already reads without being told. */
+  --yes:#35D07F;
+  --no:#FF6B6B;
+  --fire:#FFB427;
   /* a white block on black is already maximum emphasis; a glow under it only
      adds fuzz, and a black shadow on black is invisible — so: nothing */
   --lift:0 12px 34px -16px color-mix(in srgb,var(--brand) 75%,transparent);
@@ -97,6 +102,9 @@ html[data-theme="light"]{
   --sheen:rgba(0,0,0,.045);   /* on white paper the highlight reads as shading */
   --brand:#0A7F49;
   --on-brand:#FFFFFF;
+  --yes:#0A7F49;
+  --no:#C62F2F;
+  --fire:#C2760A;
   --lift:0 10px 28px -9px rgba(0,0,0,.55);
 }
 
@@ -491,14 +499,10 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .front{
   align-items:center;justify-content:center;gap:var(--sp-4);
   background:
-    radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--primary-a) 17%,transparent) 0%,transparent 62%),
+    /* was 17% of the primary, which in light theme is near-black and read as a
+       grey smudge. A weaker wash of the brand instead, faded further down. */
+    radial-gradient(130% 100% at 50% -10%,color-mix(in srgb,var(--brand) 13%,transparent) 0%,transparent 70%),
     var(--surface);
-}
-.stage-tag{
-  position:absolute;top:var(--sp-4);left:50%;transform:translateX(-50%);
-  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-  color:var(--dim);padding:5px 12px;border-radius:99px;
-  background:color-mix(in srgb,var(--faint) 20%,transparent);
 }
 .ko-word{
   font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
@@ -526,7 +530,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   transform:rotateY(180deg) translateZ(1px);
   gap:var(--sp-1);align-items:center;text-align:center;overflow-y:auto;
   background:
-    radial-gradient(120% 90% at 50% 0%,color-mix(in srgb,var(--accent) 11%,transparent) 0%,transparent 58%),
+    radial-gradient(130% 100% at 50% -10%,color-mix(in srgb,var(--brand) 10%,transparent) 0%,transparent 70%),
     var(--surface);
 }
 /* answer cascades in behind the turning card */
@@ -568,18 +572,20 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .grade-btns{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-2)}
 .g{
   position:relative;overflow:hidden;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;
-  min-height:78px;padding:var(--sp-2) 6px;border-radius:var(--r-btn);
+  display:grid;place-items:center;
+  min-height:74px;padding:var(--sp-2);border-radius:var(--r-btn);
   background:var(--surface);box-shadow:var(--glow);
-  font-size:11.5px;font-weight:600;line-height:1.25;text-align:center;color:var(--dim);
-  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast),color var(--d-fast);
+  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast);
 }
-.g .ico{width:24px;height:24px;transition:transform var(--d-snap) var(--sp-snap)}
+/* no label: the mark is the whole message, so it carries the weight */
+.g .ico{width:34px;height:34px;stroke-width:2.6;transition:transform var(--d-snap) var(--sp-snap)}
 .g:active{transform:scale(.93);transition-duration:var(--d-fast)}
 .g:active .ico{transform:scale(1.18)}
-.g-fail:active{background:color-mix(in srgb,var(--tone-1) 16%,var(--surface));color:var(--tone-1)}
-.g-ok:active{background:color-mix(in srgb,var(--tone-3) 16%,var(--surface));color:var(--tone-3)}
-.g-fail .ico{color:var(--tone-1)} .g-ok .ico{color:var(--tone-3)}
+.g-fail{color:var(--no)}
+.g-ok{color:var(--yes)}
+.g-fail .ico,.g-ok .ico{color:inherit}
+.g-fail:active{background:color-mix(in srgb,var(--no) 16%,var(--surface))}
+.g-ok:active{background:color-mix(in srgb,var(--yes) 16%,var(--surface))}
 /* confirmation ring on the button you actually chose */
 .g.chosen::after{
   content:"";position:absolute;inset:0;border-radius:inherit;
@@ -717,7 +723,7 @@ html[lang="ko"] body{
 }
 html[lang="ko"] .stat-lbl,html[lang="ko"] .nav-i,html[lang="ko"] .g{letter-spacing:0}
 html[lang="ko"] .sec-title,html[lang="ko"] .tog-head,html[lang="ko"] .mnem-toggle,
-html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
+html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 
 /* ---------- streak + timer chips ---------- */
 .streak-pill{
@@ -728,13 +734,14 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 }
 .streak-pill:active{transform:scale(.92);background:var(--surface-2)}
 .flame{width:19px;height:19px;stroke-width:1.6;color:var(--faint);transition:color var(--d-soft)}
-.streak-pill.lit{color:var(--brand)}
-.streak-pill.lit .flame{color:var(--brand);fill:color-mix(in srgb,var(--brand) 26%,transparent)}
+/* a streak is a fire, and a fire is not green */
+.streak-pill.lit{color:var(--fire)}
+.streak-pill.lit .flame{color:var(--fire);fill:color-mix(in srgb,var(--fire) 30%,transparent)}
 .timer-btn{position:relative}
 .timer-mini{
   position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);
   font-size:9.5px;font-weight:700;letter-spacing:.02em;
-  background:var(--accent);color:var(--on-primary);
+  background:var(--brand);color:var(--on-brand);
   padding:1px 5px;border-radius:99px;white-space:nowrap;
 }
 .timer-btn.running{color:var(--accent)}
@@ -760,7 +767,6 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
   font-size:13px;font-weight:700;color:var(--faint);letter-spacing:.02em;
 }
 .card-no::before{content:"#";opacity:.55;margin-right:1px}
-.stage-tag{left:var(--sp-5);transform:none}   /* number owns the right corner now */
 .card-mark{
   position:absolute;bottom:var(--sp-4);right:var(--sp-5);z-index:3;
   font-size:26px;font-weight:800;line-height:1;color:var(--accent);
@@ -814,7 +820,8 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
   transition:background var(--d-fast),color var(--d-fast),transform var(--d-fast);
 }
 .seg button:active{transform:scale(.94)}
-.seg button.on{background:var(--accent);color:var(--on-primary)}
+/* selected, not merely dark */
+.seg button.on{background:var(--brand);color:var(--on-brand)}
 
 .link-row{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--accent-soft)}
 .chev-r{width:18px;height:18px;color:var(--faint)}
@@ -900,8 +907,8 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 
 /* ---------- leaderboard ---------- */
 .you-card{
-  background:linear-gradient(135deg,var(--primary-a),var(--primary-b));
-  color:var(--on-primary);
+  background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
+  color:var(--on-brand);
   border-radius:var(--r-box);padding:var(--sp-4);margin-bottom:var(--sp-4);
   box-shadow:var(--lift);
   animation:riseIn var(--d-soft) var(--sp-soft) both;
@@ -954,7 +961,7 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 .av-t3{background:color-mix(in srgb,var(--accent) 34%,var(--surface-3));color:var(--text)}
 .av-t4{background:color-mix(in srgb,var(--accent) 20%,var(--surface-3));color:var(--text)}
 /* on the gold "you" card the tile needs its own contrast, not the page's */
-.you-card .av{background:color-mix(in srgb,var(--on-primary) 15%,transparent);color:var(--on-primary)}
+.you-card .av{background:color-mix(in srgb,var(--on-brand) 18%,transparent);color:var(--on-brand)}
 .you-top .you-badge{margin-left:auto}
 .name-row .av{align-self:center}
 

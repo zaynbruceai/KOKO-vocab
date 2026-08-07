@@ -672,7 +672,6 @@ function showCard(first) {
   $('b-rom').textContent = c.romanization || '';
   $('b-rom').style.display = c.romanization ? '' : 'none';
   $('b-uz').textContent = c.translation;
-  $('tag-front').textContent = stageName(c.stage);
   $('card-no').textContent = c.seq || '';
   $('card-no-b').textContent = c.seq || '';
   const mk = $('card-mark');
@@ -684,14 +683,16 @@ function showCard(first) {
     restart(mk, 'card-mark');
   }
 
-  // scaffold decay: mustaqil/avtomatik bosqichda obraz yopiq turadi
+  /* The image stays shut until it is asked for. Seeing the answer and the
+     mnemonic together costs the retrieval; a card with no mnemonic at all
+     hides the panel rather than offering a toggle that reveals nothing. */
   const hasMnem = !!(c.harmonization || c.scene);
+  $('mnem').hidden = !hasMnem;
   $('b-harm').textContent = c.harmonization || '';
   $('b-harm').style.display = c.harmonization ? '' : 'none';
-  $('b-scene').textContent = hasMnem ? (c.scene || '') : t('noImg');
-  $('b-scene').style.display = (hasMnem && !c.scene) ? 'none' : '';
-  $('b-scene').classList.toggle('mnem-empty', !hasMnem);
-  setMnem(hasMnem ? c.stage < 2 : true);
+  $('b-scene').textContent = c.scene || '';
+  $('b-scene').style.display = c.scene ? '' : 'none';
+  if (hasMnem) setMnem(false);
 
   revealGrade(false);
 
