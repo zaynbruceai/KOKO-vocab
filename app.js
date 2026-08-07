@@ -643,6 +643,8 @@ function showCard(first) {
 
   cardLift.classList.remove('in');
   if (!first) void cardLift.offsetWidth;
+  try { if (canSpeak()) window.speechSynthesis.cancel(); } catch (e) {}
+  $('say-front').classList.remove('on');
   cardLift.classList.add('in');
 }
 
@@ -651,6 +653,92 @@ function setMnem(open) {
   $('mnem-toggle').setAttribute('aria-expanded', String(open));
   $('mnem-toggle-txt').textContent = open ? t('hideImg') : t('showImg');
 }
+
+/* ---------- speech ----------
+   Web Speech is built into every modern browser: no API, no key, no per-word
+   cost, and it plays instantly with no network. What it needs is a Korean
+   voice installed on the device — common on phones sold in Korea, less so
+   elsewhere — so a missing voice is reported rather than silently swallowed. */
+const canSpeak = () => typeof window.speechSynthesis !== 'undefined' &&
+                       typeof window.SpeechSynthesisUtterance !== 'undefined';
+let koVoice = null, voicesRead = false, warnedNoVoice = false;
+
+function findKoVoice() {
+  if (!canSpeak()) return;
+  let list = [];
+  try { list = window.speechSynthesis.getVoices() || []; } catch (e) { return; }
+  if (!list.length) return;                 // Chrome fills this in asynchronously
+  voicesRead = true;
+  koVoice = list.find(v => /^ko(-|_|$)/i.test(v.lang || '')) ||
+            list.find(v => /korean|\ud55c\uad6d/i.test(v.name || '')) || null;
+  const btn = $('say-front');
+  if (btn) btn.classList.toggle('mute', !koVoice);
+}
+if (canSpeak()) {
+  findKoVoice();
+  try { window.speechSynthesis.addEventListener('voiceschanged', findKoVoice); } catch (e) {}
+}
+
+let sayTimer;
+function sayKorean(text, btn) {
+  if (!text) return;
+  if (!canSpeak()) { toast(t('noVoice')); return; }
+
+  try {
+    // iOS wedges after a few utterances unless the queue is cleared first
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 120));
+    u.lang = 'ko-KR';
+    if (koVoice) u.voice = koVoice;
+    u.rate = 0.9;                           // a learner needs it a shade slower
+
+    let started = false;
+    const done = () => {
+      clearTimeout(sayTimer);
+      if (btn) btn.classList.remove('on');
+    };
+    u.onstart = () => { started = true; if (btn) btn.classList.add('on'); };
+    u.onend = done;
+    u.onerror = done;
+
+    window.speechSynthesis.speak(u);
+    haptic('impact', 'light');
+
+    // Nothing throws when a language is missing — it just never speaks. If the
+    // engine has not started by now, say so once instead of leaving them tapping.
+    clearTimeout(sayTimer);
+    sayTimer = setTimeout(() => {
+      if (!started) {
+        done();
+        if (!warnedNoVoice) { warnedNoVoice = true; toast(t('noVoice')); }
+      }
+    }, 900);
+  } catch (e) {
+    if (btn) btn.classList.remove('on');
+    toast(t('noVoice'));
+  }
+}
+
+/* Fire on pointerdown, not click. The button sits inside a `perspective` +
+   `preserve-3d` stage, where a press and a release a pixel apart resolve their
+   click to a common ancestor -- the card face -- and the button never hears it.
+   Pressing also means the audio starts on touch rather than on release. */
+let sayPressedAt = 0;
+function saySeq() {
+  const c = queue[idx];
+  sayKorean(c ? c.korean : $('c-korean').textContent, $('say-front'));
+}
+$('say-front').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  sayPressedAt = Date.now();
+  saySeq();
+});
+/* keyboard activation produces a click with no pointer before it */
+$('say-front').addEventListener('click', e => {
+  e.stopPropagation();
+  if (Date.now() - sayPressedAt < 700) return;   // the press already spoke
+  saySeq();
+});
 
 /* ---------- pointer-tracked tilt ----------
    The card leans *toward* the finger. rotateY must be negative on the right
@@ -698,7 +786,7 @@ function resetTilt(instant) {
 }
 
 cardInner.addEventListener('pointerdown', e => {
-  if (busy || reduceMotion || e.target.closest('.mnem-toggle')) return;
+  if (busy || reduceMotion || e.target.closest('.mnem-toggle, .say')) return;
   ptr.down = true; ptr.id = e.pointerId;
   ptr.rect = cardInner.getBoundingClientRect();   // cached for the whole gesture
   ptr.x0 = e.clientX; ptr.y0 = e.clientY; ptr.moved = 0;
@@ -729,7 +817,8 @@ cardInner.addEventListener('pointercancel', e => releasePointer(e, false));
 
 /* pointer events cover mouse+touch; this is the keyboard and no-pointer path */
 cardInner.addEventListener('click', e => {
-  if (e.target.closest('.mnem-toggle')) return;
+  if (e.target.closest('.mnem-toggle, .say')) return;
+  if (Date.now() - sayPressedAt < 700) return;   // retargeted from the speaker
   if (reduceMotion || !e.detail) doFlip(!flipped);   // detail 0 = synthetic (keyboard)
 });
 cardInner.addEventListener('keydown', e => {

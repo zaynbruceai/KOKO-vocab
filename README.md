@@ -36,6 +36,37 @@ choices is what people were actually making, and the stage still moves without i
 
 ---
 
+## Hearing the word
+
+A speaker button under the Korean word on the card front. It uses **Web Speech**, the
+engine already inside every browser: no API, no key, no per-word cost, no network, and
+the sound starts instantly.
+
+What it needs is a **Korean voice installed on the device**. Phones sold in Korea have
+one; elsewhere it often has to be added in system speech settings. Nothing throws when
+the language is missing — the engine simply never speaks — so the button dims when no
+`ko` voice is listed, and if speech has not started within 900 ms it says why instead
+of leaving someone tapping a dead button.
+
+It speaks at `rate 0.9`, a shade slower than conversation, and clears the queue before
+every utterance because iOS wedges after a few otherwise. Changing card cuts the audio.
+
+### The bug worth remembering
+
+It fires on **pointerdown, not click**. The button sits inside a `perspective` +
+`preserve-3d` stage, and there a press and a release a pixel apart resolve their click
+to a common ancestor — the card face — so the button never hears it. A finger that
+shifts slightly would have hit exactly that. Pressing also means audio starts on touch
+rather than on release. The `click` handler stays for keyboard activation, ignoring
+anything within 700 ms of a press.
+
+### If coverage is not good enough
+
+Server-side TTS with caching is the upgrade, and it is cheaper than it sounds: Korean
+words average ~3 characters and each unique word is synthesised once, so 10,000 words
+is about **$0.12** on Google Cloud Standard voices, or **$0.48** on Neural2. The cost
+is the plumbing — an API key, an audio cache, storage — not the bill.
+
 ## The three boxes
 
 The course's shoebox system, as a view rather than a second state machine:
