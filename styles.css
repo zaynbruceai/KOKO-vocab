@@ -67,8 +67,8 @@ html[data-theme="dark"]{
   --sheen:rgba(255,255,255,.13);
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this green is the fallback and the floor. */
-  --brand:#35D07F;
-  --on-brand:#04160D;
+  --brand:#4ED9A0;
+  --on-brand:#05231A;
   /* right and wrong. The only other colour in the app, and the one pairing
      everybody already reads without being told. */
   --yes:#35D07F;
@@ -100,8 +100,8 @@ html[data-theme="light"]{
   --shadow-3:0 26px 60px rgba(0,0,0,.18);
   --glow:0 0 0 1px rgba(0,0,0,.1);
   --sheen:rgba(0,0,0,.045);   /* on white paper the highlight reads as shading */
-  --brand:#0A7F49;
-  --on-brand:#FFFFFF;
+  --brand:#35C77E;
+  --on-brand:#06301C;
   --yes:#0A7F49;
   --no:#C62F2F;
   --fire:#C2760A;
@@ -516,6 +516,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    the middle of whatever space the mnemonic panel leaves it. No JS, and it
    re-centres by itself when the panel is folded away. */
 #b-korean{margin-top:auto}
+/* with no panel below it, the translation supplies the second auto margin */
+.back.no-mnem #b-uz{margin-bottom:auto}
 .tap-hint{
   position:absolute;bottom:var(--sp-5);left:0;right:0;
   display:flex;align-items:center;justify-content:center;gap:7px;

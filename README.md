@@ -462,8 +462,15 @@ and white. Colour appears in a fixed, tested set of places:
 Nothing else. A test walks the home screen and the nav and fails if any element
 outside that set renders a non-grey colour.
 
-The hue is a fixed **green** — `#35D07F` on dark, `#0A7F49` on light, giving 9.3:1
-and 5.1:1 against the type that sits on it.
+The hue is a fixed **green** — `#4ED9A0` on dark, `#35C77E` on light.
+
+Getting a *soft* green meant giving up white type on it. A green dark enough to carry
+white at 4.5:1 is, by definition, a dark green; the button read as heavy. The fill is
+lighter now and the type on it is a deep green (`--on-brand`), which measures 9.3:1
+on dark and 6.6:1 on light — better contrast than before, and calmer.
+
+The tick on the grade button keeps the **deeper** green. It is a thin stroke on a pale
+surface rather than a fill, and the soft green would vanish there.
 
 It was briefly borrowed from `themeParams.button_color`, the accent each user picked
 in Telegram. That reads well in principle and badly in practice: Telegram's default

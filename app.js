@@ -688,6 +688,9 @@ function showCard(first) {
      hides the panel rather than offering a toggle that reveals nothing. */
   const hasMnem = !!(c.harmonization || c.scene);
   $('mnem').hidden = !hasMnem;
+  // the word block is centred by a pair of auto margins; hiding the panel takes
+  // one of them away, so the other end needs replacing or the text sinks
+  faceBack.classList.toggle('no-mnem', !hasMnem);
   $('b-harm').textContent = c.harmonization || '';
   $('b-harm').style.display = c.harmonization ? '' : 'none';
   $('b-scene').textContent = c.scene || '';
