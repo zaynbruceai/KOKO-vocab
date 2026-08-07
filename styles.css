@@ -234,7 +234,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   animation:riseIn var(--d-soft) var(--sp-soft) 225ms both;
 }
 .sec-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:var(--sp-3)}
-.method-list{display:grid;gap:var(--sp-2);font-size:14.5px}
+.method-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2);font-size:14.5px}
 .method-list li{color:var(--dim)}
 .method-list b{color:var(--accent);font-weight:700}
 .method-note{
@@ -256,7 +256,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 #q::-webkit-search-cancel-button{filter:grayscale(1) opacity(.5)}
 
 /* ---------- deck list ---------- */
-.deck-list{display:grid;gap:var(--sp-3)}
+.deck-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
 .row{
   display:flex;align-items:center;gap:var(--sp-3);
   background:var(--surface);border-radius:var(--r-box);
@@ -267,8 +267,18 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 .row:active{transform:scale(.978);background:var(--surface-2);transition-duration:var(--d-fast)}
 .row-main{flex:1;min-width:0;text-align:left}
-.row-ko{font-family:"Noto Sans KR",-apple-system,"Malgun Gothic",sans-serif;font-size:19px;font-weight:500;letter-spacing:-.01em}
+/* A real entry like "그록하다 (그륽하다 / 기록하다)" has no break opportunity long
+   enough to fit, so it spilled out of the row and dragged the delete button off
+   the screen. It wraps now, at spaces first and mid-word only if it must, and
+   stops at two lines so one entry cannot own the list. */
+.row-ko{
+  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic",sans-serif;
+  font-size:19px;font-weight:500;letter-spacing:-.01em;
+  overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
 .row-uz{font-size:13.5px;color:var(--dim);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-side{max-width:52%}
 .row-side{display:flex;align-items:center;gap:var(--sp-2);flex:none}
 .chip{font-size:10.5px;font-weight:700;letter-spacing:.03em;padding:4px 9px;border-radius:99px;white-space:nowrap}
 .chip-0{background:color-mix(in srgb,var(--faint) 18%,transparent);color:var(--dim)}
@@ -493,7 +503,9 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .ko-word{
   font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   font-size:clamp(48px,17vw,76px);font-weight:700;
-  letter-spacing:-.02em;line-height:1.15;text-align:center;word-break:keep-all;
+  letter-spacing:-.02em;line-height:1.15;text-align:center;
+  /* a long entry with no spaces would otherwise run straight off the card */
+  overflow-wrap:anywhere;max-width:100%;
 }
 .ko-word.small{font-size:clamp(26px,7vw,32px);font-weight:500;color:var(--dim)}
 /* Two auto margins split the leftover height evenly, so the word block sits in
@@ -680,7 +692,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   font-size:12.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
   color:var(--faint);margin-bottom:var(--sp-2);padding:0 var(--sp-2);
 }
-.lang-list{display:grid;gap:2px}
+.lang-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .lang-opt{
   display:flex;align-items:center;gap:var(--sp-3);
   width:100%;min-height:54px;padding:0 var(--sp-3);
@@ -912,7 +924,7 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 .you-stats span{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
 .you-stats small{font-size:10px;opacity:.75;line-height:1.2}
 
-.board-list{display:grid;gap:var(--sp-2)}
+.board-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
 .board-row{
   display:flex;align-items:center;gap:var(--sp-3);
   background:var(--surface);border-radius:var(--r-btn);
@@ -1103,3 +1115,5 @@ html[lang="ko"] .stage-tag,html[lang="ko"] .sheet-title{text-transform:none;lett
 .say.mute{opacity:.4}
 @keyframes sayPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
 @media (prefers-reduced-motion:reduce){.say.on .ico{animation:none}}
+
+.board-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

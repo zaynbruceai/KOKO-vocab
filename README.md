@@ -286,6 +286,45 @@ Two the mock PostgREST caught that no amount of reading would have:
 - An unrecognised `/api/` path returned without answering, leaving the socket open
   forever. A free connection leak for anyone who asked twice.
 
+## Keeping the transition smooth
+
+Two things were costing frames during a card change, both found by profiling a
+3000-card deck at 4x CPU throttle rather than by looking:
+
+- **`save()` ran inside `applyGrade`.** Serialising the whole deck is about a
+  megabyte of work, and it landed in the middle of the animation. It is deferred to
+  `requestIdleCallback` now, which is precisely "not during the transition", with an
+  800 ms timeout as a backstop and a flush on `visibilitychange` / `pagehide` /
+  `blur` / navigation. Deliberate actions — saving a name, picking an emoji, adding
+  or deleting a word — still write immediately through `saveNow()`; only in-session
+  grading is deferred, because only grading repeats mid-animation.
+- **`void el.offsetWidth`**, the classic animation-restart trick, forced a full
+  synchronous layout five times per card change: **61 ms** of it. Restarting through
+  `getAnimations()` asks for the same thing without the layout.
+
+| | before | after |
+|---|---|---|
+| Dropped frames, card change | 3 | **0** |
+| Worst frame | 89.9 ms | **30 ms** |
+| Forced layout | 61 ms | none |
+
+## Long words, narrow screens
+
+A real entry — `그록하다 (그륵하다 / 기록하다)` — pushed the delete button off the
+screen. Three separate causes, all of which needed a real deck to find:
+
+- **`.deck-list` is a grid, and an `auto` track sizes to max-content.** One long row
+  widened the whole column past the container. `grid-template-columns:minmax(0,1fr)`
+  is the fix, and the same exposure existed on the leaderboard, the language list and
+  the method list.
+- **`word-break: keep-all`** is correct Korean typography but forbids breaking inside
+  a run, so an entry written without spaces could not shrink at all. Dropped in
+  favour of `overflow-wrap: anywhere`, on the deck row and on the review card.
+- The Korean line now clamps to two lines; the translation still ellipsises.
+
+Tested at 320, 390, 520 and 900 px with entries that have no spaces, on both the deck
+and the card.
+
 ## Pomodoro
 
 Focus / break lengths are configurable in Settings (15/25/50 and 5/10/15).
@@ -403,16 +442,13 @@ reserved for the two things in the app that are actually about reward:
 Nothing else. A test walks the home screen and the nav and fails if any element
 outside those three renders a non-grey colour.
 
-The hue itself is **borrowed from Telegram**: `themeParams.button_color` is the
-accent its owner chose for their own client, so KOKO looks like part of their
-Telegram rather than a page pasted inside it. Every user sees their own colour and
-it costs nothing.
+The hue is a fixed **green** — `#35D07F` on dark, `#0A7F49` on light, giving 9.3:1
+and 5.1:1 against the type that sits on it.
 
-Custom Telegram themes ship some strange values, so it is checked before it is
-used. A `button_color` with less than **2.2:1** contrast against the page would
-disappear, and is refused — the fallback green stands instead. A
-`button_text_color` that would not read on top of the accent is replaced with black
-or white by luminance. Measured on the fallbacks: 9.3:1 in dark, 5.1:1 in light.
+It was briefly borrowed from `themeParams.button_color`, the accent each user picked
+in Telegram. That reads well in principle and badly in practice: Telegram's default
+is blue, so almost nobody saw the brand. Nothing a theme supplies can change the
+colour now.
 
 The base underneath is unchanged — two themes that are deliberate mirrors:
 
@@ -720,32 +756,29 @@ downloads as a **self-contained HTML file** that opens and prints anywhere.
 
 ### Export
 
-**Settings → Data → Export a backup** writes the whole `db` — cards, numbering,
-streak, settings — as `koko-YYYY-MM-DD.json`, stamped with `app`, `v` and `savedAt`.
-Compact above 2,000 cards; pretty-printed below, where readability is worth the bytes.
+**Settings → Data → Export my words** downloads a two-column CSV — Korean and
+translation, nothing else — numbered in word order, named `koko-words-YYYY-MM-DD.csv`.
+
+It carries a **UTF-8 BOM**, because Excel reads a bare UTF-8 CSV as mojibake and a
+Korean word list that opens as garbage is worse than no file. Fields are quoted per
+RFC 4180, so a translation like `love, affection` survives. The file re-imports
+through **Import a list**, so it doubles as a way to move words to another device.
+
+What it deliberately does not contain: progress, stage, streak, settings. Those live
+only on the device, and a word list is what people asked to be able to read.
 
 The route is chosen by client, because **`<a download>` is ignored outright by
 Telegram's iOS and Android WebViews**: the tap does nothing, `click()` does not throw,
-and the old code toasted "Backup downloaded" every single time while handing the user
-nothing at all.
+and the old code toasted "downloaded" every time while handing the user nothing.
 
 | Client | Route |
 |---|---|
 | Browser, Telegram Desktop / Web | `<a download>` |
 | Telegram iOS / Android | share sheet → clipboard → anchor as a last gasp |
 
-The toast names whichever route actually ran, and a dismissed share sheet is treated
-as a cancel, not a failure.
-
-Two caveats worth knowing:
-
-- The **share sheet path cannot be exercised in headless Chromium** —
-  `navigator.canShare({files})` is false there, which is why the test falls through to
-  the clipboard. The gating and the clipboard fallback are verified; the share sheet
-  itself needs a real device.
-- The clipboard fallback holds the whole file, and a **Telegram message caps at 4,096
-  characters** — so pasting a large backup into Saved Messages will not work. It is a
-  last resort, not the plan.
+A share sheet that never opens leaves its promise pending forever, so the share is
+raced against 15 seconds and falls through to the clipboard rather than dead-ending
+on a button that appears to do nothing.
 
 ### Restore
 

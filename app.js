@@ -70,7 +70,17 @@ function load() {
 }
 
 let warnedFull = false;
-function save() {
+let saveTimer = 0, saveIdle = false, savePending = false;
+const CAN_IDLE = typeof requestIdleCallback === 'function';
+
+function clearSave() {
+  if (!saveTimer) return;
+  if (saveIdle) cancelIdleCallback(saveTimer); else clearTimeout(saveTimer);
+  saveTimer = 0; saveIdle = false;
+}
+
+function writeNow() {
+  clearSave(); savePending = false;
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch (e) {
     // a 5k-card deck can genuinely fill the quota; failing silently would
@@ -79,8 +89,30 @@ function save() {
     return false;
   }
 }
+
+/* Serialising a 3000-card deck is about a megabyte of work, and doing it inside
+   applyGrade put that cost in the middle of the card transition -- three dropped
+   frames and an 89ms stall on a throttled phone. The write is deferred past the
+   animation and flushed the moment the app might go away, so nothing is at risk. */
+function save() {
+  savePending = true;
+  if (saveTimer) return true;
+  // "when the browser is idle" is exactly "not in the middle of the card
+  // transition". The timeout is only a backstop for a page that never idles.
+  if (CAN_IDLE) { saveIdle = true; saveTimer = requestIdleCallback(writeNow, { timeout: 800 }); }
+  else { saveTimer = setTimeout(writeNow, 350); }
+  return true;
+}
+function flushSave() { if (savePending) writeNow(); }
+/* a deliberate action lands on disk before the user can look away */
+function saveNow() { savePending = true; return writeNow(); }
+
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
+window.addEventListener('pagehide', flushSave);
+window.addEventListener('blur', flushSave);
 /* write, and put the old bytes back if the write is refused */
 function commit(prevRaw) {
+  clearSave(); savePending = false;
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch (e) {
     try {
@@ -261,10 +293,32 @@ document.addEventListener('error', e => {
 }, true);
 
 /* replay a CSS animation that may already be on the element */
+/* Re-running a CSS animation traditionally means removing the class, reading a
+   layout property to force a reflow, then adding it back. That read costs a full
+   synchronous layout of the document -- 61ms of it per card change on a throttled
+   phone, which was the stutter in the transition. Restarting the animation
+   through the Web Animations API asks for the same thing without the layout. */
+const CAN_GET_ANIM = typeof Element !== 'undefined' &&
+                     typeof Element.prototype.getAnimations === 'function';
+
+function reflow(el) { void el.offsetWidth; }
+
 function restart(el, cls) {
   el.classList.remove(cls);
-  void el.offsetWidth;
+  if (CAN_GET_ANIM) {
+    el.classList.add(cls);
+    el.getAnimations().forEach(an => { try { an.cancel(); an.play(); } catch (e) {} });
+    return;
+  }
+  reflow(el);
   el.classList.add(cls);
+}
+
+/* the same idea where a style change has to be applied before the next one:
+   commit it on the next frame instead of forcing layout to flush it now */
+function commitStyle(el, then) {
+  if (CAN_GET_ANIM) { requestAnimationFrame(() => requestAnimationFrame(then)); return; }
+  reflow(el); then();
 }
 
 /* ───────────── router ───────────── */
@@ -295,6 +349,7 @@ function go(name) {
     } catch (e) {}
   }
 
+  flushSave();                       // the transition is over; land any deferred write
   if (name === 'home') renderHome();
   if (name === 'deck') renderDeck();
   if (name === 'add') {
@@ -460,7 +515,7 @@ $('deck-list').addEventListener('click', e => {
     haptic('notify', 'warning');
     const drop = () => {
       db.cards = db.cards.filter(c => c.id !== id);
-      save(); renderDeck();
+      saveNow(); renderDeck();
       toast(t('tDeleted'));
     };
     if (row && !reduceMotion) { row.classList.add('removing'); setTimeout(drop, 210); }
@@ -547,13 +602,13 @@ $('form-add').addEventListener('submit', e => {
   if (editingId) {
     const c = db.cards.find(x => x.id === editingId);
     if (c) Object.assign(c, data);
-    save(); resetForm();
+    saveNow(); resetForm();
     haptic('notify', 'success');
     toast(t('tSaved'));
     go('deck');
   } else {
     db.cards.unshift(newCard(data));
-    save(); resetForm();
+    saveNow(); resetForm();
     haptic('notify', 'success');
     toast(t('tAdded'));
     $('f-korean').focus();
@@ -602,7 +657,10 @@ function showCard(first) {
   const prev = cardInner.style.transition;
   cardInner.style.transition = 'none';
   cardInner.classList.remove('flipped');
-  void cardInner.offsetWidth;
+  cardInner.getAnimations && cardInner.getAnimations().forEach(an => {
+    try { an.cancel(); } catch (e) {}          // drop the in-flight flip
+  });
+  if (!CAN_GET_ANIM) reflow(cardInner);
   cardInner.style.transition = prev || '';
   flipped = false;
 
@@ -647,7 +705,7 @@ function showCard(first) {
   $('rv-fill').parentElement.setAttribute('aria-valuenow', Math.round(idx / queue.length * 100));
 
   cardLift.classList.remove('in');
-  if (!first) void cardLift.offsetWidth;
+  if (!first && !CAN_GET_ANIM) reflow(cardLift);
   try {
     if (canSpeak() && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
       window.speechSynthesis.cancel();
@@ -691,7 +749,8 @@ if (canSpeak()) {
 let sayTimer;
 function sayKorean(text, btn) {
   if (!text) return;
-  if (!canSpeak()) { toast(t('noVoice')); return; }
+  // installing a voice cannot help when there is no engine at all, so no path here
+  if (!canSpeak()) { notify(t('noVoice')); return; }
 
   try {
     // iOS wedges after a few utterances unless the queue is cleared, but on
@@ -723,7 +782,10 @@ function sayKorean(text, btn) {
     sayTimer = setTimeout(() => {
       if (!started) {
         done();
-        if (!warnedNoVoice) { warnedNoVoice = true; toast(t('noVoice')); }
+        if (!warnedNoVoice) {
+          warnedNoVoice = true;
+          notify(t('noVoice') + '\n\n' + voiceHelp());
+        }
       }
     }, 900);
   } catch (e) {
@@ -901,7 +963,9 @@ function gradeCard(g) {
     // snap the ghosts back while they're hidden under the incoming card
     deckEl.classList.add('no-anim');
     deckEl.classList.remove('promote');
-    void deckEl.offsetWidth;
+    if (CAN_GET_ANIM) {
+      deckEl.getAnimations({ subtree: true }).forEach(an => { try { an.cancel(); } catch (e) {} });
+    } else { reflow(deckEl); }
     deckEl.classList.remove('no-anim');
     busy = false;
     showCard(false);
@@ -994,7 +1058,7 @@ function touchStreak() {
   if (db.lastDay === today) return;             // already counted today
   db.streak = (db.lastDay === dayKey(Date.now() - DAY)) ? (db.streak || 0) + 1 : 1;
   db.lastDay = today;
-  save();
+  saveNow();
 }
 
 /* ═══════════════ POMODORO ═══════════════
@@ -1096,7 +1160,7 @@ function pomReset() {
 function pomComplete() {
   pom.running = false; clearTimeout(pom.tick);
   const wasFocus = pom.phase === 'focus';
-  if (wasFocus) { db.pomCount = (db.pomCount || 0) + 1; save(); }
+  if (wasFocus) { db.pomCount = (db.pomCount || 0) + 1; saveNow(); }
   pom.phase = wasFocus ? 'rest' : 'focus';
   pom.left = 0;
   chime(wasFocus);
@@ -1275,7 +1339,7 @@ $('emo-grid').addEventListener('click', e => {
   const b = e.target.closest('[data-emo]');
   if (!b) return;
   db.emoji = b.dataset.emo;
-  save();
+  saveNow();
   haptic('select');
   buildEmojis();
   $('you-rank').textContent = myEmoji();
@@ -1298,7 +1362,7 @@ function renderSettings() {
 $('btn-name').addEventListener('click', () => {
   db.name = $('f-name').value.trim().slice(0, 24);
   userName = db.name;
-  save();
+  saveNow();
   $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
   paintAvatar($('set-av'), userName || '?', userPhoto);
   haptic('notify', 'success');
@@ -1308,20 +1372,20 @@ $('btn-name').addEventListener('click', () => {
 $('seg-theme').addEventListener('click', e => {
   const b = e.target.closest('[data-theme-set]');
   if (!b) return;
-  db.theme = b.dataset.themeSet; save();
+  db.theme = b.dataset.themeSet; saveNow();
   applyTheme(db.theme); renderSettings(); haptic('select');
 });
 $('seg-focus').addEventListener('click', e => {
   const b = e.target.closest('[data-focus]');
   if (!b) return;
-  db.focusMin = +b.dataset.focus; save();
+  db.focusMin = +b.dataset.focus; saveNow();
   if (!pom.running && pom.phase === 'focus') pom.left = 0;
   renderSettings(); pomRender(); haptic('select');
 });
 $('seg-rest').addEventListener('click', e => {
   const b = e.target.closest('[data-rest]');
   if (!b) return;
-  db.restMin = +b.dataset.rest; save();
+  db.restMin = +b.dataset.rest; saveNow();
   if (!pom.running && pom.phase === 'rest') pom.left = 0;
   renderSettings(); pomRender(); haptic('select');
 });
@@ -1448,6 +1512,23 @@ $('btn-words').addEventListener('click', exportWords);
    Telegram runs inside a different WebView on every platform and each one
    answers differently about speech. Rather than guess from here, this reports
    what the device in the user's hand actually does. */
+/* Where this particular device hides its voice list. Worth naming exactly:
+   "system speech settings" sends people hunting, and most give up. */
+function voiceHelp() {
+  const p = inTelegram ? String(tg.platform || '') : '';
+  const ua = navigator.userAgent || '';
+  if (p === 'ios' || /iPhone|iPad|iPod/.test(ua))
+    return 'iPhone: Settings > Accessibility > Spoken Content > Voices > add Korean';
+  if (p === 'android' || /Android/.test(ua))
+    return 'Android: Settings > Accessibility > Text-to-speech output > Install voice data > Korean';
+  if (p === 'macos' || /Mac OS X/.test(ua))
+    return 'Mac: System Settings > Accessibility > Spoken Content > System Voice > Manage Voices > Korean';
+  if (/Windows/.test(ua))
+    return 'Windows: Settings > Time & language > Speech > Manage voices > Add voices > Korean. ' +
+           'Then restart the browser — it only reads the voice list at startup.';
+  return 'Install a Korean voice in your system speech settings, then restart the browser.';
+}
+
 function speechCheck() {
   const out = [];
   const plat = inTelegram ? ('telegram ' + (tg.platform || '?')) : 'browser';
@@ -1467,6 +1548,7 @@ function speechCheck() {
   out.push('voices: ' + vs.length);
   out.push('korean: ' + (koVoice ? koVoice.name + ' / ' + koVoice.lang : 'NONE'));
   if (vs.length) out.push('langs: ' + vs.map(v => v.lang).slice(0, 10).join(' '));
+  if (!koVoice && vs.length) { out.push(''); out.push(voiceHelp()); }
 
   const fired = [];
   let settled = false;
@@ -1499,29 +1581,49 @@ function speechCheck() {
 
 $('btn-saytest').addEventListener('click', speechCheck);
 
-async function exportBackup() {
-  let text;
-  try {
-    // pretty-printing is nice to read but triples a 17k-card file for nothing
-    text = JSON.stringify(
-      Object.assign({ app: 'koko', v: 1, savedAt: Date.now() }, db),
-      null, db.cards.length > 2000 ? 0 : 2);
-  } catch (e) { toast(t('tExpFail')); haptic('notify', 'error'); return; }
+/* RFC 4180: a field holding a comma, a quote or a newline is wrapped, and an
+   inner quote is doubled. Without this a translation like "love, affection"
+   would come back as two columns. */
+function csvCell(v) {
+  const s = String(v == null ? '' : v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
 
-  const name = backupName();
+function wordsCsv() {
+  const rows = db.cards.slice().sort((x, y) => (x.seq || 0) - (y.seq || 0));
+  // Excel reads a bare UTF-8 CSV as mojibake; the BOM is what makes Hangul
+  // survive a double-click. Our own importer strips it again on the way back.
+  return '\uFEFF' + rows.map(c => csvCell(c.korean) + ',' + csvCell(c.translation)).join('\r\n');
+}
+
+async function exportBackup() {
+  if (!db.cards.length) { toast(t('impNone')); haptic('notify', 'warning'); return; }
+  const text = wordsCsv();
+  const name = 'koko-words-' + backupName().slice(5, 15) + '.csv';
   // the two clients where the anchor is known to be dead
   const deadAnchor = inTelegram && (tg.platform === 'ios' || tg.platform === 'android');
 
   let file = null;
-  try { file = new File([text], name, { type: 'application/json' }); } catch (e) {}
+  try { file = new File([text], name, { type: 'text/csv' }); } catch (e) {}
   const shareable = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
 
-  if (!deadAnchor && tryDownload(text, name)) { toast(t('tExported')); haptic('notify', 'success'); return; }
+  if (!deadAnchor && tryDownload(text, name, 'text/csv;charset=utf-8')) {
+    toast(t('tExported')); haptic('notify', 'success'); return;
+  }
 
   if (shareable) {
     try {
-      await navigator.share({ files: [file], title: 'KOKO' });
-      toast(t('tExpShared')); haptic('notify', 'success'); return;
+      // A share sheet that never opens leaves the promise pending forever and
+      // the user staring at a button that did nothing. Losing the race falls
+      // through to the clipboard; a real sheet still resolves on its own.
+      const SHARE_LIMIT = 15000;
+      let timedOut = false;
+      const raced = await Promise.race([
+        navigator.share({ files: [file], title: 'KOKO' }).then(() => 'shared'),
+        new Promise(r => setTimeout(() => { timedOut = true; r('timeout'); }, SHARE_LIMIT)),
+      ]);
+      if (raced === 'shared') { toast(t('tExpShared')); haptic('notify', 'success'); return; }
+      if (!timedOut) return;
     } catch (e) {
       if (e && e.name === 'AbortError') return;    // sheet dismissed: not a failure
     }
@@ -1530,7 +1632,7 @@ async function exportBackup() {
   if (await tryCopy(text)) { toast(t('tExpCopied')); haptic('notify', 'success'); return; }
 
   // last resort on a locked-down WebView: still try the anchor rather than nothing
-  if (deadAnchor && tryDownload(text, name)) { toast(t('tExported')); return; }
+  if (deadAnchor && tryDownload(text, name, 'text/csv;charset=utf-8')) { toast(t('tExported')); return; }
 
   toast(t('tExpFail'));
   haptic('notify', 'error');
@@ -2103,7 +2205,7 @@ $('imp-undo').addEventListener('click', () => {
 /* ───────────── language ───────────── */
 function applyLang(code) {
   lang = I.T[code] ? code : 'uz';
-  db.lang = lang; save();
+  db.lang = lang; saveNow();
   const d = I.T[lang];
 
   document.documentElement.lang = d.htmlLang;
@@ -2178,57 +2280,9 @@ document.addEventListener('keydown', e => {
   closeSheet('pom-sheet');
 });
 
-/* ---------- the one hue ----------
-   Telegram hands every Mini App the accent its owner chose for their client.
-   Borrowing it makes KOKO look like part of their Telegram rather than a page
-   pasted inside it — but custom themes ship some strange button colours, so a
-   value that would disappear against the page is refused and the green stands. */
-function normHex(v) {
-  let s = String(v || '').trim();
-  if (/^#[0-9a-f]{3}$/i.test(s)) s = '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
-  return /^#[0-9a-f]{6}$/i.test(s) ? s.toUpperCase() : '';
-}
-function relLum(hex) {
-  const ch = [1, 3, 5].map(i => {
-    const v = parseInt(hex.substr(i, 2), 16) / 255;
-    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
-  });
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
-}
-function contrast(a, b) {
-  const x = relLum(a), y = relLum(b);
-  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
-}
-
-const BRAND_MIN_CONTRAST = 2.2;   // a large surface, not body text
-
-function applyBrand() {
-  const root = document.documentElement;
-  const drop = () => {
-    root.style.removeProperty('--brand');
-    root.style.removeProperty('--on-brand');
-  };
-  if (!inTelegram || !tg.themeParams) { drop(); return; }
-
-  const brand = normHex(tg.themeParams.button_color);
-  if (!brand) { drop(); return; }
-
-  const pageBg = root.getAttribute('data-theme') === 'dark' ? '#000000' : '#FFFFFF';
-  if (contrast(brand, pageBg) < BRAND_MIN_CONTRAST) { drop(); return; }
-
-  const given = normHex(tg.themeParams.button_text_color);
-  const onBrand = given && contrast(given, brand) >= 3
-    ? given
-    : (relLum(brand) > 0.4 ? '#0A0A0A' : '#FFFFFF');
-
-  root.style.setProperty('--brand', brand);
-  root.style.setProperty('--on-brand', onBrand);
-}
-
 /* ───────────── theme ───────────── */
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
-  applyBrand();                      // contrast is judged against the new background
   const bg = t === 'dark' ? '#000000' : '#FFFFFF';
   document.querySelector('meta[name=theme-color]').setAttribute('content', bg);
   if (tg && atLeast('6.1')) {
@@ -2268,9 +2322,7 @@ if (tg) {
         else go('home');
       });
     }
-    tg.onEvent('themeChanged', () => {
-      if (db.theme) applyBrand(); else applyTheme(tg.colorScheme);
-    });
+    tg.onEvent('themeChanged', () => { if (!db.theme) applyTheme(tg.colorScheme); });
   } catch (e) {}
 }
 
