@@ -60,6 +60,26 @@ shifts slightly would have hit exactly that. Pressing also means audio starts on
 rather than on release. The `click` handler stays for keyboard activation, ignoring
 anything within 700 ms of a press.
 
+### When it does not speak
+
+**Settings → Data → Check the voice** asks the device in the user's hand and shows
+what it said: platform, whether an engine exists, how many voices, which Korean voice
+if any, and which of `start` / `end` / `error` actually fired. Speech support differs
+on every WebView, so guessing from a desk is worthless — this makes the answer a
+screenshot.
+
+Two fixes came out of the first report of silence:
+
+- `cancel()` called immediately before `speak()` can **swallow the utterance** on
+  Chrome. The queue is now cleared only when something is actually in it, which keeps
+  the iOS wedge fix without the Chrome side effect.
+- The same guard applies when a card changes.
+
+The likely remaining cause is the WebView itself. **Android System WebView has
+historically shipped without speech synthesis**, so a Telegram Android client can
+report an engine, accept the word, and stay silent. That is exactly the case the
+check names.
+
 ### If coverage is not good enough
 
 Server-side TTS with caching is the upgrade, and it is cheaper than it sounds: Korean

@@ -194,6 +194,11 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
+function notify(msg) {
+  if (tg && atLeast('6.2') && tg.showAlert) { try { tg.showAlert(msg); return; } catch (e) {} }
+  try { window.alert(msg); } catch (e) { toast(msg); }
+}
+
 function confirmAsk(msg, cb) {
   if (tg && atLeast('6.2') && tg.showConfirm) tg.showConfirm(msg, ok => ok && cb());
   else if (window.confirm(msg)) cb();
@@ -643,7 +648,11 @@ function showCard(first) {
 
   cardLift.classList.remove('in');
   if (!first) void cardLift.offsetWidth;
-  try { if (canSpeak()) window.speechSynthesis.cancel(); } catch (e) {}
+  try {
+    if (canSpeak() && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (e) {}
   $('say-front').classList.remove('on');
   cardLift.classList.add('in');
 }
@@ -685,8 +694,12 @@ function sayKorean(text, btn) {
   if (!canSpeak()) { toast(t('noVoice')); return; }
 
   try {
-    // iOS wedges after a few utterances unless the queue is cleared first
-    window.speechSynthesis.cancel();
+    // iOS wedges after a few utterances unless the queue is cleared, but on
+    // Chrome a cancel() immediately before speak() can swallow the new one.
+    // Clearing only when something is actually queued satisfies both.
+    if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+      window.speechSynthesis.cancel();
+    }
     const u = new SpeechSynthesisUtterance(String(text).slice(0, 120));
     u.lang = 'ko-KR';
     if (koVoice) u.voice = koVoice;
@@ -1430,6 +1443,61 @@ function exportWords() {
 }
 
 $('btn-words').addEventListener('click', exportWords);
+
+/* ---------- speech check ----------
+   Telegram runs inside a different WebView on every platform and each one
+   answers differently about speech. Rather than guess from here, this reports
+   what the device in the user's hand actually does. */
+function speechCheck() {
+  const out = [];
+  const plat = inTelegram ? ('telegram ' + (tg.platform || '?')) : 'browser';
+  out.push('platform: ' + plat);
+
+  if (!canSpeak()) {
+    out.push('engine: MISSING');
+    out.push('');
+    out.push('This browser has no speech engine, so no word can be spoken here.');
+    notify(out.join('\n'));
+    return;
+  }
+
+  let vs = [];
+  try { vs = window.speechSynthesis.getVoices() || []; } catch (e) { out.push('getVoices threw'); }
+  out.push('engine: present');
+  out.push('voices: ' + vs.length);
+  out.push('korean: ' + (koVoice ? koVoice.name + ' / ' + koVoice.lang : 'NONE'));
+  if (vs.length) out.push('langs: ' + vs.map(v => v.lang).slice(0, 10).join(' '));
+
+  const fired = [];
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    out.push('events: ' + (fired.length ? fired.join(' ') : 'NONE FIRED'));
+    if (!fired.length) {
+      out.push('');
+      out.push(vs.length
+        ? 'The engine accepted the word and then stayed silent. On this WebView, speech is not available.'
+        : 'The engine reports no voices at all, which is usual inside an app WebView.');
+    }
+    notify(out.join('\n'));
+  };
+
+  try {
+    const u = new SpeechSynthesisUtterance('\uD559\uAD50');
+    u.lang = 'ko-KR';
+    if (koVoice) u.voice = koVoice;
+    u.onstart = () => fired.push('start');
+    u.onend = () => { fired.push('end'); finish(); };
+    u.onerror = e => { fired.push('error:' + ((e && e.error) || '?')); finish(); };
+    window.speechSynthesis.speak(u);
+  } catch (e) {
+    fired.push('threw:' + (e && e.message));
+  }
+  setTimeout(finish, 2600);
+}
+
+$('btn-saytest').addEventListener('click', speechCheck);
 
 async function exportBackup() {
   let text;
