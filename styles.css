@@ -77,14 +77,22 @@ html[data-theme="dark"]{
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this green is the fallback and the floor. */
   --brand:#6BD337;
-  --on-brand:#0E2A05;
+  /* white, by request. Note what it costs: 1.9:1 against the lime, where the
+     dark ink it replaced measured 8.1:1. See the note over --gold. */
+  --on-brand:#FFFFFF;
   /* Standing and streak, not correctness. Green already means "you got that
      one right"; spending it on rank as well makes two unrelated things look
-     like one. Used as a surface with dark type on it, never as type itself —
-     at 1.8:1 on white it would be invisible, which is why --fire below is a
-     deepened version of the same hue rather than this value. */
+     like one. Used as a surface, never as type — at 1.8:1 on white it would
+     be invisible, which is why --fire below is a deepened version of the same
+     hue rather than this value.
+
+     The type on it is white by request, which measures 1.8:1. Binance's own
+     mark puts BLACK on this gold, and that is not a style choice: gold is a
+     light colour, so it needs dark ink. The tiles below darken the surface
+     rather than lighten it to claw back what they can, but nothing gets this
+     past 3:1 without making the gold something other than gold. */
   --gold:#F0B90B;
-  --on-gold:#231803;
+  --on-gold:#FFFFFF;
   /* right and wrong. The only other colour in the app, and the one pairing
      everybody already reads without being told. */
   --yes:#35D07F;
@@ -120,16 +128,17 @@ html[data-theme="light"]{
   /* the same lime, one step down: this theme paints it on white as well as
      under it, and the swatch value sits at 1.9:1 against paper */
   --brand:#64C533;
-  --on-brand:#0F2C06;
+  --on-brand:#FFFFFF;
   /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
-  --on-gold:#231803;
+  --on-gold:#FFFFFF;
   --yes:#0A7F49;
   --no:#C62F2F;
-  /* the streak is gold type on white, and gold type on white is the one place
-     the brand value cannot go — 1.8:1. Same hue, dropped to the luminance this
-     theme already used for fire, so nothing reads worse than it did. */
-  --fire:#A98308;
+  /* the exact brand gold, asked for twice and set deliberately. It measures
+     1.8:1 against white paper, so the flame reads as a shape more than a
+     colour here. Making it legible means giving the pill a gold ground and
+     dark type, not darkening the gold. */
+  --fire:var(--gold);
   --lift:0 10px 28px -9px rgba(0,0,0,.55);
   /* on white the lift is a plain shadow, not a glow, so gold changes nothing */
   --lift-gold:var(--lift);
@@ -1059,7 +1068,10 @@ html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 .you-badge{
   width:48px;height:48px;flex:none;border-radius:14px;
   display:grid;place-items:center;
-  background:color-mix(in srgb,var(--on-primary) 16%,transparent);
+  /* black, not --on-primary: that token lightens on the light theme, and a
+     lighter gold under white type is the wrong direction now the type is
+     white. Darkening is the only thing left that helps. */
+  background:color-mix(in srgb,#000 20%,transparent);
   font-size:19px;font-weight:800;letter-spacing:-.02em;
 }
 .you-id{min-width:0}
@@ -1068,7 +1080,7 @@ html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 .you-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2)}
 .you-stats div{
   display:grid;gap:2px;text-align:center;padding:var(--sp-2) 4px;border-radius:12px;
-  background:color-mix(in srgb,var(--on-primary) 12%,transparent);
+  background:color-mix(in srgb,#000 16%,transparent);
 }
 .you-stats span{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
 .you-stats small{font-size:10px;opacity:.75;line-height:1.2}
@@ -1103,7 +1115,7 @@ html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 .av-t3{background:color-mix(in srgb,var(--accent) 34%,var(--surface-3));color:var(--text)}
 .av-t4{background:color-mix(in srgb,var(--accent) 20%,var(--surface-3));color:var(--text)}
 /* on the gold "you" card the tile needs its own contrast, not the page's */
-.you-card .av{background:color-mix(in srgb,var(--on-brand) 18%,transparent);color:var(--on-brand)}
+.you-card .av{background:color-mix(in srgb,#000 26%,transparent);color:var(--on-brand)}
 .you-top .you-badge{margin-left:auto}
 .name-row .av{align-self:center}
 
