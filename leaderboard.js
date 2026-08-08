@@ -106,6 +106,110 @@ function clampPhoto(v) {
   return u.href;
 }
 
+/* ══════════ avatars ══════════
+   Telegram will hand over a user's profile photo, but only down a path that
+   cannot be shown to a browser: the getFile download URL carries the bot
+   token in it. So the bytes come through this process instead.
+
+   Rows are addressed by an opaque key, never by tg_id — /api/board has never
+   revealed who anyone is and this must not become the hole that does. The key
+   is the id encrypted with AES-GCM under a secret derived from the bot token:
+   unforgeable because of the tag, reversible without any server state, and
+   deterministic so the same user always yields the same URL. A random IV would
+   be marginally stronger and would also change the URL on every render, which
+   defeats the browser cache this whole design depends on. */
+const AV_TTL_MS = 6 * 3600 * 1000;   // a profile photo changes rarely
+const AV_MISS_TTL_MS = 3600 * 1000;  // remember "no photo" too, or we re-ask forever
+const AV_MAX = 128;                  // bounded: the board is 50 rows
+const AV_MAX_BYTES = 256 * 1024;
+
+const avSecret = () => crypto.createHash('sha256').update('KOKO-avatar:' + BOT_TOKEN).digest();
+
+function avKeyOf(id) {
+  const s = String(id), key = avSecret();
+  const iv = crypto.createHmac('sha256', key).update('iv:' + s).digest().subarray(0, 12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(s, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]).toString('hex');
+}
+
+function avIdOf(k) {
+  try {
+    const b = Buffer.from(k, 'hex');
+    if (b.length < 29 || b.length > 48) return null;
+    const d = crypto.createDecipheriv('aes-256-gcm', avSecret(), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28));
+    const out = Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+    return /^[1-9]\d{0,18}$/.test(out) ? out : null;   // a forged key dies on the tag
+  } catch (e) { return null; }
+}
+
+const avCache = new Map();     // tg_id -> { buf, type, at } | { none: true, at }
+const avInflight = new Map();  // one upstream trip per user, however many viewers
+
+async function avDownload(id) {
+  const api = 'https://api.telegram.org/bot' + BOT_TOKEN + '/';
+  const p = await (await fetch(api + 'getUserProfilePhotos?limit=1&user_id=' + id)).json();
+  if (!p.ok || !p.result.total_count) return null;
+
+  // smallest size that still fills a retina avatar; the largest is a waste of
+  // everyone's bandwidth for something drawn at 40 CSS pixels
+  const sizes = (p.result.photos[0] || []).slice().sort((a, b) => a.width - b.width);
+  const pick = sizes.find(s => s.width >= 160) || sizes[sizes.length - 1];
+  if (!pick) return null;
+
+  const f = await (await fetch(api + 'getFile?file_id=' + encodeURIComponent(pick.file_id))).json();
+  const fp = f.ok && f.result && f.result.file_path;
+  /* Telegram documents .svg as possible here. An SVG is a script container, and
+     while <img> will not run it, nothing downstream guarantees it stays in an
+     <img> — so only real raster formats are served. */
+  if (!fp || !/\.(jpe?g|png|webp)$/i.test(fp)) return null;
+
+  const r = await fetch('https://api.telegram.org/file/bot' + BOT_TOKEN + '/' + fp);
+  if (!r.ok) return null;
+  const declared = Number(r.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > AV_MAX_BYTES) return null;
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > AV_MAX_BYTES) return null;
+
+  return { buf, type: /\.png$/i.test(fp) ? 'image/png'
+                    : /\.webp$/i.test(fp) ? 'image/webp' : 'image/jpeg' };
+}
+
+async function avGet(id) {
+  const now = Date.now();
+  const hit = avCache.get(id);
+  if (hit && now - hit.at < (hit.none ? AV_MISS_TTL_MS : AV_TTL_MS)) return hit.none ? null : hit;
+  if (avInflight.has(id)) return avInflight.get(id);
+
+  const job = (async () => {
+    let got = null;
+    try { got = await avDownload(id); } catch (e) { got = null; }
+    if (avCache.size >= AV_MAX) {
+      let old = null, oldest = Infinity;
+      for (const [k, v] of avCache) if (v.at < oldest) { oldest = v.at; old = k; }
+      if (old !== null) avCache.delete(old);
+    }
+    avCache.set(id, got ? { buf: got.buf, type: got.type, at: Date.now() }
+                        : { none: true, at: Date.now() });
+    return got;
+  })();
+  avInflight.set(id, job);
+  try { return await job; } finally { avInflight.delete(id); }
+}
+
+/* A URL the client already knows how to render, or '' for initials. A photo
+   the client claimed still wins: it is a direct CDN link and costs us nothing
+   to serve. The proxy is the fallback, not the first choice. */
+function avatarFor(r) {
+  const claimed = clampPhoto(r.photo);
+  if (claimed) return claimed;
+  if (!canWrite()) return '';                       // no bot token, no proxy
+  const id = Math.floor(Number(r.tg_id));
+  if (!Number.isFinite(id) || id <= 0) return '';
+  return '/api/avatar/' + avKeyOf(id);
+}
+
 /* in-memory: for local runs and for the test suite. Never for production —
    a redeploy wipes it, which is why it is not the default. */
 const mem = new Map();
@@ -217,9 +321,38 @@ const json = (res, status, obj) => {
 
 /* Returns true when it has handled the request. */
 async function handle(req, res, pathname, query) {
-  if (pathname !== '/api/board' && pathname !== '/api/score') return false;
+  const isAvatar = pathname.startsWith('/api/avatar/');
+  if (pathname !== '/api/board' && pathname !== '/api/score' && !isAvatar) return false;
 
   if (!enabled()) { json(res, 503, { error: 'leaderboard-off' }); return true; }
+
+  /* ---- avatar bytes: open like the board, and just as anonymous ---- */
+  if (isAvatar) {
+    /* A miss is cached by the browser too. Without that, every board render
+       re-asks for the same photo nobody has. The initials underneath are
+       already the answer, so 404 is a normal outcome here, not an error. */
+    const miss = () => {
+      res.writeHead(404, { 'Cache-Control': 'public, max-age=3600', 'Content-Length': '0' });
+      res.end();
+    };
+    if (req.method !== 'GET' && req.method !== 'HEAD') { json(res, 405, { error: 'method' }); return true; }
+
+    const id = canWrite() ? avIdOf(pathname.slice('/api/avatar/'.length)) : null;
+    if (!id) { miss(); return true; }
+
+    let got = null;
+    try { got = await avGet(id); } catch (e) { got = null; }
+    if (!got || !got.buf) { miss(); return true; }
+
+    res.writeHead(200, {
+      'Content-Type': got.type,
+      'Content-Length': got.buf.length,
+      'Cache-Control': 'public, max-age=86400',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    });
+    if (req.method === 'HEAD') res.end(); else res.end(got.buf);
+    return true;
+  }
 
   /* ---- read: open to anyone, no signature needed ---- */
   if (pathname === '/api/board' && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -228,9 +361,10 @@ async function handle(req, res, pathname, query) {
         rank: i + 1,
         name: clampStr(r.name, NAME_MAX),
         emoji: clampStr(r.emoji, EMOJI_MAX),
-        // re-checked on the way out, not only on the way in: a row written
-        // before this rule existed must not be trusted because it is old
-        photo: clampPhoto(r.photo),
+        // a claimed URL is re-checked on the way out, not only on the way in:
+        // a row written before that rule existed is not trustworthy for being
+        // old. With none, this becomes the proxy link, which reveals no id.
+        photo: avatarFor(r),
         learned: clampInt(r.learned, CAPS.learned),
         streak: clampInt(r.streak, CAPS.streak),
         total: clampInt(r.total, CAPS.total),
@@ -296,4 +430,5 @@ async function handle(req, res, pathname, query) {
 }
 
 module.exports = { handle, enabled, canWrite, verifyInitData, DRIVER,
-                   _memStore: memStore, _clampPhoto: clampPhoto };
+                   _memStore: memStore, _clampPhoto: clampPhoto,
+                   _avKeyOf: avKeyOf, _avIdOf: avIdOf };
