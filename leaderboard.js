@@ -45,7 +45,13 @@ function verifyInitData(initData, token) {
   const hash = params.get('hash');
   if (!hash || !/^[0-9a-f]{64}$/i.test(hash)) return null;
   params.delete('hash');
-  params.delete('signature');      // Ed25519 field, not part of the HMAC string
+  /* Only `hash` comes out. `signature` — Telegram's Ed25519 field for
+     third-party validation — is already in the payload when the hash is
+     computed, so it belongs in the check string. Removing it made every
+     client that sends one fail to verify, which is all of them since
+     Bot API 7.10. Confirmed against a live payload, not against our own
+     signer: a test that signs with the same rule it verifies proves only
+     that the rule is self-consistent. */
 
   // every remaining pair, sorted by key, joined with newlines
   const pairs = [];
