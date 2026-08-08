@@ -22,6 +22,14 @@
      states read as a progression of contrast rather than three colours:
      tone-1 weakest (forgot) → tone-3 strongest (owns it). Icons and labels
      carry the meaning; the tone only reinforces it. */
+  /* What the browser can tell us. Inside a mini app JS replaces the top with
+     what the host actually left free — its header has usually already spent
+     that inset, and honouring env() again reserves the space twice. The bottom
+     is only ever raised, never lowered: whatever the host says, the buttons
+     still have to clear the home indicator. */
+  --safe-top:env(safe-area-inset-top);
+  --safe-bottom:max(env(safe-area-inset-bottom),var(--host-safe-bottom,0px));
+
   --r-card:30px; --r-box:20px; --r-btn:16px; --r-in:14px;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
   --sp-5:24px; --sp-6:32px; --sp-7:48px;
@@ -140,10 +148,27 @@ ol,ul{list-style:none}
 /* ---------- layout ---------- */
 #app{
   max-width:520px;margin:0 auto;
-  padding:calc(env(safe-area-inset-top) + var(--sp-4)) var(--sp-4)
-          calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--sp-6));
+  padding:calc(var(--safe-top) + var(--sp-4)) var(--sp-4)
+          calc(var(--nav-h) + var(--safe-bottom) + var(--sp-6));
 }
-body.session #app{padding-bottom:calc(env(safe-area-inset-bottom) + var(--sp-4))}
+body.session #app{padding-bottom:calc(var(--safe-bottom) + var(--sp-4))}
+
+/* ---------- a review owns the screen ----------
+   Nothing behind it may scroll: a page that can move is a page that moves
+   under a finger carrying a card, and the slack it scrolls through shows up
+   as empty bands above and below. Fixed to the visible height instead, with
+   the card taking whatever is left once the bar and the buttons are served. */
+body.reviewing{
+  position:fixed;left:0;right:0;top:0;
+  height:var(--vh,100dvh);
+  overflow:hidden;
+}
+body.reviewing #app{
+  height:100%;display:flex;flex-direction:column;
+  padding-top:calc(var(--safe-top) + var(--sp-3));
+  padding-bottom:calc(var(--safe-bottom) + var(--sp-3));
+}
+body.reviewing .screen-full{flex:1;min-height:0}
 
 /* directional screen transitions */
 .screen{animation:scIn var(--d-soft) var(--sp-soft) both}
@@ -155,7 +180,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 
 .screen-full{
   display:flex;flex-direction:column;
-  min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--sp-6));
+  min-height:calc(var(--vh,100dvh) - var(--safe-top) - var(--safe-bottom) - var(--sp-6));
 }
 .screen-full.center{align-items:center;justify-content:center;text-align:center;gap:var(--sp-4)}
 
@@ -423,8 +448,11 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   min-height:0;
 }
 
-/* the stack: two ghosts peeking behind the live card */
-.deck{position:relative;width:100%}
+/* the stack: two ghosts peeking behind the live card.
+   The deck fills the stage rather than asking for a height of its own, so on a
+   short screen it gives way instead of pushing the buttons off the bottom. The
+   cap keeps it card-shaped where there is room to spare. */
+.deck{position:relative;width:100%;height:100%;max-height:min(64dvh,500px)}
 .ghost{
   position:absolute;left:0;right:0;top:0;
   height:100%;border-radius:var(--r-card);
@@ -441,7 +469,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .deck.last-1 .g2,.deck.last-0 .g1,.deck.last-0 .g2{opacity:0}
 .deck.no-anim .ghost{transition:none}
 
-.card-lift{position:relative;width:100%;transform-style:preserve-3d}
+.card-lift{position:relative;width:100%;height:100%;transform-style:preserve-3d}
 .card-lift.in{animation:cardIn var(--d-snap) var(--sp-snap) both}
 .card-lift.out-up{animation:cardOutUp var(--d-exit) var(--ease-in) both}
 .card-lift.out-down{animation:cardOutDown var(--d-exit) var(--ease-in) both}
@@ -466,7 +494,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    lean, so a card being taken to one side keeps turning around the point it is
    held at rather than around wherever it has drifted to. */
 .card-tilt{
-  position:relative;width:100%;transform-style:preserve-3d;
+  position:relative;width:100%;height:100%;transform-style:preserve-3d;
   transform:translate3d(var(--sx,0px),var(--sy,0px),0) rotate(var(--sr,0deg))
             rotateX(var(--tx,0deg)) rotateY(var(--ty,0deg)) scale(var(--ps,1));
   transition:transform var(--d-flip) var(--sp-flip);
@@ -521,8 +549,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .swipe-tint:not(.fade){will-change:opacity}
 
 .card-inner{
-  position:relative;display:block;width:100%;
-  min-height:min(64dvh,500px);
+  position:relative;display:block;width:100%;height:100%;
   transform-style:preserve-3d;-webkit-transform-style:preserve-3d;
   transform:rotateY(var(--flip,0deg)) translate3d(0,0,.01px);
   transition:transform var(--d-flip) var(--sp-flip);
@@ -976,7 +1003,6 @@ html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 /* ---------- larger screens ---------- */
 @media (min-width:520px){
   .ko-word{font-size:82px}
-  .card-inner{min-height:470px}
 }
 
 /* ---------- leaderboard ---------- */

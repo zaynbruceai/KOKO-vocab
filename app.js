@@ -21,6 +21,27 @@ function haptic(kind, style) {
   } catch (e) {/* older client */}
 }
 
+/* ---------- how much screen there actually is ----------
+   Two things are wrong with asking CSS directly inside a mini app. 100dvh can
+   describe a box taller than the part you can actually see, so the bottom of a
+   full-height screen sits off the end of it. And the device's safe-area insets
+   have usually already been spent by the host — Telegram lays its own header
+   above the page — so honouring env() again reserves that space twice, which
+   is the empty band at the top. Both are answered by asking the host instead,
+   and both fall back to the CSS values when there is no host to ask. */
+function syncViewport() {
+  const r = document.documentElement.style;
+  const h = tg && tg.viewportStableHeight;
+  r.setProperty('--vh', h ? h + 'px' : '100dvh');
+  if (!inTelegram) return;
+  // 8.0+ reports these; older clients never draw over the page, so nothing
+  // is owed at the top and 0 is the honest answer
+  const safe = tg.safeAreaInset || {}, content = tg.contentSafeAreaInset || {};
+  r.setProperty('--safe-top', ((safe.top || 0) + (content.top || 0)) + 'px');
+  // the bottom only ever raises the CSS value — see --safe-bottom in the sheet
+  r.setProperty('--host-safe-bottom', ((safe.bottom || 0) + (content.bottom || 0)) + 'px');
+}
+
 /* ───────────── constants ───────────── */
 const DAY = 86400000;
 const SESSION_MAX = 20;      // «20 ta so'z» — Obraz topish usulidagi kabi
@@ -349,6 +370,9 @@ function go(name) {
   const inSession = (name === 'review' || name === 'done');
   $('nav').classList.toggle('hidden', inSession);
   document.body.classList.toggle('session', inSession);
+  // reviewing is the one screen that owns the viewport outright: it must not
+  // scroll, or the page slides about under a finger that is carrying a card
+  document.body.classList.toggle('reviewing', name === 'review');
   document.querySelectorAll('.nav-i').forEach(b =>
     b.classList.toggle('is-on', b.dataset.goto === navName));
   movePill(navName);
@@ -2775,6 +2799,9 @@ if (tg) {
     tg.ready();
     tg.expand();
     if (atLeast('7.7') && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+    syncViewport();
+    ['viewportChanged', 'safeAreaChanged', 'contentSafeAreaChanged']
+      .forEach(ev => { try { tg.onEvent(ev, syncViewport); } catch (e) {} });
     if (tg.BackButton) {
       tg.BackButton.onClick(() => {
         if (current === 'review') quitSession();
