@@ -1455,6 +1455,10 @@ async function reportScore() {
         initData: raw,
         name: db.name || userName || '',
         emoji: myEmoji(),
+        /* Telegram only fills photo_url in some launch contexts, so this is
+           often '' — the server treats that as "no photo" and the row falls
+           back to initials, which is the same thing it did before. */
+        photo: userPhoto || '',
         learned: db.cards.filter(c => c.stage >= 2).length,
         streak: db.streak || 0,
         total: db.cards.length,

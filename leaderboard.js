@@ -20,7 +20,14 @@ const AUTH_MAX_AGE_S = 24 * 3600;  // an initData older than this is stale
 
 /* what a client is allowed to claim about itself */
 const CAPS = { learned: 200000, streak: 10000, total: 200000 };
-const NAME_MAX = 24, EMOJI_MAX = 8;
+const NAME_MAX = 24, EMOJI_MAX = 8, PHOTO_MAX = 300;
+
+/* Only Telegram's own hosts may appear in an <img src> on the board. A photo
+   URL is a client claim like the name is, but unlike the name it is fetched by
+   every other viewer's browser: an arbitrary host would turn one leaderboard
+   row into a beacon that collects the IP of everyone who opens the screen.
+   Anything not on this list becomes '', and that row shows initials. */
+const PHOTO_HOST = /^(?:[a-z0-9-]+\.)*(?:t\.me|telegram\.org|telegram\.me|cdn-telegram\.org)$/i;
 
 /* ---------- config ---------- */
 const BOT_TOKEN = process.env.BOT_TOKEN || '';
@@ -87,6 +94,18 @@ const clampInt = (v, hi) => {
 };
 const clampStr = (v, max) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 
+/* Parsed rather than pattern-matched: a regex over the whole URL is how you end
+   up accepting https://t.me.evil.example/x. URL() gives the real hostname. */
+function clampPhoto(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s || s.length > PHOTO_MAX) return '';
+  let u;
+  try { u = new URL(s); } catch (e) { return ''; }
+  if (u.protocol !== 'https:') return '';       // no http, no data:, no javascript:
+  if (!PHOTO_HOST.test(u.hostname)) return '';
+  return u.href;
+}
+
 /* in-memory: for local runs and for the test suite. Never for production —
    a redeploy wipes it, which is why it is not the default. */
 const mem = new Map();
@@ -130,7 +149,7 @@ const sbStore = {
   },
   async top(limit) {
     const res = await sb(TABLE +
-      '?select=tg_id,name,emoji,learned,streak,total&order=learned.desc,total.desc&limit=' + limit);
+      '?select=tg_id,name,emoji,photo,learned,streak,total&order=learned.desc,total.desc&limit=' + limit);
     return res.json();
   },
   async rankOf(learned) {
@@ -209,6 +228,9 @@ async function handle(req, res, pathname, query) {
         rank: i + 1,
         name: clampStr(r.name, NAME_MAX),
         emoji: clampStr(r.emoji, EMOJI_MAX),
+        // re-checked on the way out, not only on the way in: a row written
+        // before this rule existed must not be trusted because it is old
+        photo: clampPhoto(r.photo),
         learned: clampInt(r.learned, CAPS.learned),
         streak: clampInt(r.streak, CAPS.streak),
         total: clampInt(r.total, CAPS.total),
@@ -250,6 +272,7 @@ async function handle(req, res, pathname, query) {
       tg_id: who.id,
       name: clampStr(body.name || who.firstName, NAME_MAX),
       emoji: clampStr(body.emoji, EMOJI_MAX),
+      photo: clampPhoto(body.photo),
       learned: clampInt(body.learned, CAPS.learned),
       streak: clampInt(body.streak, CAPS.streak),
       total: clampInt(body.total, CAPS.total),
@@ -272,4 +295,5 @@ async function handle(req, res, pathname, query) {
   return true;
 }
 
-module.exports = { handle, enabled, canWrite, verifyInitData, DRIVER, _memStore: memStore };
+module.exports = { handle, enabled, canWrite, verifyInitData, DRIVER,
+                   _memStore: memStore, _clampPhoto: clampPhoto };
