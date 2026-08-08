@@ -1126,3 +1126,7 @@ html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
 @media (prefers-reduced-motion:reduce){.say.on .ico{animation:none}}
 
 .board-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.sync-state{font-size:13px;font-weight:600;color:var(--dim)}
+.sync-state.on{color:var(--brand)}
+.sync-state.bad{color:var(--no)}

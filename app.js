@@ -56,6 +56,10 @@ const TAP_SLOP = 14;       // px of travel still counted as a tap
 const DEFAULTS = {
   cards: [], theme: null, lang: null,
   nextSeq: 1,            // lifetime word counter — never renumbers on delete
+  rev: 0,                // bumped on every write; the cloud compares these
+  syncedRev: 0,          // the revision the cloud last agreed with
+  cloudChunks: 0,        // how many chunks the cloud currently holds
+  del: [],               // tombstones, so a delete does not come back
   streak: 0, lastDay: '',
   pomCount: 0, focusMin: 25, restMin: 5,
   name: '', emoji: ''
@@ -81,6 +85,8 @@ function clearSave() {
 
 function writeNow() {
   clearSave(); savePending = false;
+  db.rev = (db.rev || 0) + 1;
+  scheduleSync();
   try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
   catch (e) {
     // a 5k-card deck can genuinely fill the quota; failing silently would
@@ -515,6 +521,7 @@ $('deck-list').addEventListener('click', e => {
     haptic('notify', 'warning');
     const drop = () => {
       db.cards = db.cards.filter(c => c.id !== id);
+      tombstone(card.korean);
       saveNow(); renderDeck();
       toast(t('tDeleted'));
     };
@@ -1350,6 +1357,7 @@ $('emo-grid').addEventListener('click', e => {
 });
 
 function renderSettings() {
+  setSyncState(canSync() ? syncState : 'off');
   $('f-name').value = db.name || userName || '';
   buildEmojis();
   paintAvatar($('set-av'), db.name || userName || '?', userPhoto);
@@ -2206,6 +2214,282 @@ $('imp-undo').addEventListener('click', () => {
   impPreview();
 });
 
+/* ═══════════════ CLOUD SYNC ═══════════════
+   Telegram gives every Mini App a per-user key-value store on its own servers,
+   synced across that user's devices. No database, no backend, no cost — which
+   is why the deck lives here rather than in Postgres.
+
+   Limits: 1024 keys, 4096 characters each. The card list is JSON, split into
+   chunks; everything small enough to fit in one value rides in the meta key.
+   ══════════════════════════════════════════════ */
+const CS_META = 'koko_meta', CS_CHUNK = 'koko_c';
+const CS_VALUE_MAX = 3800;        // spec allows 4096; leave room for nothing else
+const CS_CHUNK_MAX = 400;         // ~1.5 MB of cards, far past any real deck
+const CS_BATCH = 40;              // keys per getItems call
+const DEL_MAX = 300, DEL_AGE = 60 * 24 * 3600 * 1000;
+
+const cloud = () => (tg && tg.CloudStorage && atLeast('6.9')) ? tg.CloudStorage : null;
+const canSync = () => !!cloud();
+
+let syncing = false, syncTimer = 0, lastSyncAt = 0, syncState = 'idle';
+
+const csGet = k => new Promise((res, rej) => {
+  const c = cloud(); if (!c) return rej(new Error('no-cloud'));
+  c.getItem(k, (err, v) => err ? rej(new Error(String(err))) : res(v || ''));
+});
+const csGetMany = keys => new Promise((res, rej) => {
+  const c = cloud(); if (!c) return rej(new Error('no-cloud'));
+  c.getItems(keys, (err, v) => err ? rej(new Error(String(err))) : res(v || {}));
+});
+const csSet = (k, v) => new Promise((res, rej) => {
+  const c = cloud(); if (!c) return rej(new Error('no-cloud'));
+  c.setItem(k, v, err => err ? rej(new Error(String(err))) : res(true));
+});
+const csDel = keys => new Promise(res => {
+  const c = cloud(); if (!c || !keys.length) return res(false);
+  try { c.removeItems(keys, () => res(true)); } catch (e) { res(false); }
+});
+
+function tombstone(korean) {
+  const k = normKo(korean);
+  if (!k) return;
+  db.del = (db.del || []).filter(x => x && x[0] !== k);
+  db.del.push([k, Date.now()]);
+  pruneTombstones();
+}
+function pruneTombstones() {
+  const cut = Date.now() - DEL_AGE;
+  db.del = (db.del || []).filter(x => x && x[1] > cut).slice(-DEL_MAX);
+}
+
+const SETTING_KEYS = ['theme', 'lang', 'streak', 'lastDay', 'pomCount',
+                      'focusMin', 'restMin', 'name', 'emoji', 'nextSeq'];
+const settingsOf = d => {
+  const o = {};
+  SETTING_KEYS.forEach(k => { o[k] = d[k]; });
+  return o;
+};
+
+/* the same shaping the restore path uses: cloud data is ours, but a half-written
+   chunk is still a possibility */
+function shapeCard(src, i, now) {
+  const c = Object.assign({}, CARD_SHAPE, plain(src));
+  c.korean = clampStr(c.korean, 120).trim();
+  c.translation = clampStr(c.translation, 200);
+  c.romanization = clampStr(c.romanization, 120);
+  c.harmonization = clampStr(c.harmonization, 120);
+  c.scene = clampStr(c.scene, 400);
+  c.stage = clampInt(c.stage, 0, 3, 0);
+  c.reps = clampInt(c.reps, 0, 1e6, 0);
+  c.mark = clampInt(c.mark, 0, 2, 0);
+  c.failStreak = clampInt(c.failStreak, 0, 999, 0);
+  c.ease = Math.min(5, Math.max(1.3, Number(c.ease) || 2.5));
+  c.seq = clampInt(c.seq, 0, 1e9, 0);
+  c.due = clampInt(c.due, 0, 4e15, now) || now;
+  c.createdAt = clampInt(c.createdAt, 0, 4e15, now - i) || (now - i);
+  c.id = clampStr(c.id, 64) || newId(now + i);
+  return c;
+}
+const shapeAll = list => {
+  const now = Date.now();
+  return (Array.isArray(list) ? list : [])
+    .filter(x => x && typeof x === 'object' && String(x.korean || '').trim())
+    .slice(0, IMP_MAX_ROWS)
+    .map((x, i) => shapeCard(x, i, now));
+};
+
+/* Two devices that both changed since they last agreed. Union by the word
+   itself, because ids are minted per device; the copy with more review history
+   wins, and a delete beats a copy that has not been touched since. */
+function mergeDecks(localCards, cloudCards, dels) {
+  const del = new Map();
+  dels.forEach(list => (list || []).forEach(x => {
+    if (x) del.set(x[0], Math.max(del.get(x[0]) || 0, x[1] || 0));
+  }));
+
+  const by = new Map();
+  const touched = c => Math.max(c.lastAt || 0, c.createdAt || 0);
+  const take = c => {
+    const k = normKo(c.korean);
+    const prev = by.get(k);
+    if (!prev) { by.set(k, c); return; }
+    if ((c.reps || 0) > (prev.reps || 0) ||
+        ((c.reps || 0) === (prev.reps || 0) && touched(c) > touched(prev))) by.set(k, c);
+  };
+  localCards.forEach(take);
+  cloudCards.forEach(take);
+
+  const out = [];
+  by.forEach((c, k) => {
+    const t = del.get(k);
+    if (t && t > touched(c)) return;     // deleted after this copy was last touched
+    out.push(c);
+  });
+  out.sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+  return out;
+}
+
+/* Each device hands out numbers on its own, so a merge can bring two different
+   words both calling themselves #3. The older one keeps the number; the other
+   gets the next free one, and no number is ever used twice. */
+function renumber(cards, startAt) {
+  let next = Math.max(1, startAt | 0);
+  cards.forEach(c => { next = Math.max(next, (c.seq || 0) + 1); });
+
+  const used = new Set();
+  cards.slice()
+    .sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0))
+    .forEach(c => {
+      if (c.seq > 0 && !used.has(c.seq)) { used.add(c.seq); return; }
+      while (used.has(next)) next++;
+      c.seq = next; used.add(next); next++;
+    });
+  return next;
+}
+
+async function readChunks(n) {
+  const parts = [];
+  for (let i = 0; i < n; i += CS_BATCH) {
+    const keys = [];
+    for (let j = i; j < Math.min(n, i + CS_BATCH); j++) keys.push(CS_CHUNK + j);
+    const got = await csGetMany(keys);
+    keys.forEach(k => parts.push(got[k] || ''));
+  }
+  try { return JSON.parse(parts.join('') || '[]'); } catch (e) { return null; }
+}
+
+async function pushAll() {
+  const json = JSON.stringify(db.cards);
+  const chunks = [];
+  for (let i = 0; i < json.length; i += CS_VALUE_MAX) chunks.push(json.slice(i, i + CS_VALUE_MAX));
+  if (chunks.length > CS_CHUNK_MAX) throw new Error('too-big');
+
+  for (let i = 0; i < chunks.length; i++) await csSet(CS_CHUNK + i, chunks[i]);
+
+  const stale = [];
+  for (let i = chunks.length; i < (db.cloudChunks || 0); i++) stale.push(CS_CHUNK + i);
+  if (stale.length) await csDel(stale);
+
+  pruneTombstones();
+  await csSet(CS_META, JSON.stringify({
+    v: 1, rev: db.rev || 0, n: chunks.length, at: Date.now(),
+    s: settingsOf(db), del: db.del || [],
+  }));
+  db.cloudChunks = chunks.length;
+  db.syncedRev = db.rev || 0;
+}
+
+function adoptSettings(s) {
+  if (!s) return;
+  const before = { theme: db.theme, lang: db.lang };
+  if (s.theme === 'dark' || s.theme === 'light') db.theme = s.theme;
+  if (I.T[s.lang]) db.lang = s.lang;
+  db.name = clampStr(s.name, 24) || db.name;
+  db.emoji = EMOJIS.indexOf(s.emoji) >= 0 ? s.emoji : db.emoji;
+  db.streak = Math.max(clampInt(db.streak, 0, 1e6, 0), clampInt(s.streak, 0, 1e6, 0));
+  db.pomCount = Math.max(clampInt(db.pomCount, 0, 1e7, 0), clampInt(s.pomCount, 0, 1e7, 0));
+  db.lastDay = (s.lastDay && String(s.lastDay).length <= 10) ? s.lastDay : db.lastDay;
+  db.focusMin = clampInt(s.focusMin, 1, 180, db.focusMin);
+  db.restMin = clampInt(s.restMin, 1, 120, db.restMin);
+  if (db.theme !== before.theme && db.theme) applyTheme(db.theme);
+  if (db.lang !== before.lang && db.lang) applyLang(db.lang);
+}
+
+function afterSync() {
+  userName = db.name || userName;
+  $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
+  if (current === 'home') renderHome();
+  else if (current === 'deck') { deckShown = DECK_PAGE; renderDeck(); }
+  else if (current === 'settings') renderSettings();
+  else if (current === 'board') renderBoard();
+}
+
+function setSyncState(s) {
+  syncState = s;
+  const el = $('sync-state');
+  if (!el) return;
+  el.classList.toggle('on', s === 'ok');
+  el.classList.toggle('bad', s === 'error' || s === 'off');
+  el.textContent = s === 'ok' ? t('syncOk')
+    : s === 'busy' ? t('syncBusy')
+    : s === 'error' ? t('syncFail')
+    : t('syncOff');
+}
+
+async function syncNow() {
+  if (syncing || !canSync()) { if (!canSync()) setSyncState('off'); return; }
+  syncing = true;
+  setSyncState('busy');
+  try {
+    const raw = await csGet(CS_META);
+    let meta = null;
+    if (raw) { try { meta = plain(JSON.parse(raw)); } catch (e) { meta = null; } }
+
+    const localRev = db.rev || 0, agreed = db.syncedRev || 0;
+    const cloudRev = meta ? (meta.rev || 0) : -1;
+    const localChanged = localRev > agreed;
+    const cloudChanged = cloudRev > agreed;
+
+    if (!meta) {
+      await pushAll();
+    } else if (cloudChanged && !localChanged) {
+      const cards = await readChunks(meta.n || 0);
+      if (cards) {
+        db.cards = shapeAll(cards);
+        db.del = Array.isArray(meta.del) ? meta.del : [];
+        adoptSettings(meta.s);
+        db.nextSeq = renumber(db.cards, Math.max(db.nextSeq || 1, (meta.s && meta.s.nextSeq) || 1));
+        db.rev = cloudRev; db.syncedRev = cloudRev; db.cloudChunks = meta.n || 0;
+        afterSync();
+      }
+    } else if (localChanged && cloudChanged) {
+      const cards = await readChunks(meta.n || 0);
+      if (cards) {
+        db.cards = mergeDecks(db.cards, shapeAll(cards), [db.del, meta.del]);
+        db.del = mergeTombstones(db.del, meta.del);
+        adoptSettings(meta.s);
+        db.nextSeq = renumber(db.cards, Math.max(db.nextSeq || 1, (meta.s && meta.s.nextSeq) || 1));
+        db.rev = Math.max(localRev, cloudRev) + 1;
+        afterSync();
+      }
+      await pushAll();
+    } else if (localChanged) {
+      await pushAll();
+    }
+
+    lastSyncAt = Date.now();
+    setSyncState('ok');
+    try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {}
+  } catch (e) {
+    setSyncState(String(e && e.message) === 'no-cloud' ? 'off' : 'error');
+  }
+  syncing = false;
+}
+
+function mergeTombstones(a, b) {
+  const m = new Map();
+  [a || [], b || []].forEach(list => list.forEach(x => {
+    if (x) m.set(x[0], Math.max(m.get(x[0]) || 0, x[1] || 0));
+  }));
+  const cut = Date.now() - DEL_AGE;
+  return Array.from(m.entries()).filter(x => x[1] > cut).slice(-DEL_MAX);
+}
+
+/* pushes are batched: a review session should not be a hundred round trips */
+function scheduleSync() {
+  if (!canSync() || syncTimer) return;
+  syncTimer = setTimeout(() => { syncTimer = 0; syncNow(); }, 3500);
+}
+function syncSoon() {
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; }
+  syncNow();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { flushSave(); syncSoon(); }
+  else if (Date.now() - lastSyncAt > 15000) syncNow();
+});
+
 /* ───────────── language ───────────── */
 function applyLang(code) {
   lang = I.T[code] ? code : 'uz';
@@ -2333,6 +2617,8 @@ if (tg) {
 if (db.name) userName = db.name;
 resetForm();
 pomRender();
+setSyncState(canSync() ? 'idle' : 'off');
+if (canSync()) syncNow();
 renderHome();
 $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
 requestAnimationFrame(() => movePill('home'));

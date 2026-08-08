@@ -234,6 +234,54 @@ is honest rather than silent.
 The deck renders **60 rows at a time** with a Show more button — 17,000 rows of DOM
 would not survive a phone. Search runs over the whole deck, not the visible page.
 
+## Sync across devices
+
+Words followed the device, not the person: the same Telegram account on a phone and
+a computer held two unrelated decks. **Telegram CloudStorage** fixes it — a per-user
+key-value store on Telegram's own servers, synced across that user's devices, with no
+database, no backend and no cost. It is why the deck does not live in Postgres.
+
+Off automatically where it is unavailable — an older client, or a browser outside
+Telegram — and the app then behaves exactly as it did before, local only. Settings →
+Data shows which.
+
+### Shape
+
+1024 keys, 4096 characters each. The card list is JSON split into chunks of 3800
+under `koko_c0…`, and `koko_meta` carries the revision, the chunk count, the settings
+and the tombstones. Chunks left over from a larger deck are removed, not orphaned.
+
+### Deciding what wins
+
+Every write bumps a local `rev`; `syncedRev` is the revision the cloud last agreed
+with. That gives four cases, and only the last one is interesting:
+
+| | Action |
+|---|---|
+| No cloud copy | push |
+| Cloud moved, local did not | pull |
+| Local moved, cloud did not | push |
+| **Both moved** | merge, then push |
+
+The merge unions by the **word**, not by id — ids are minted per device, so the same
+word added on a phone and a laptop has two of them. Where both sides hold a word, the
+copy with more reviews wins, then the more recently touched.
+
+**Deletes need tombstones.** A plain union resurrects anything deleted on one device,
+because the other still has it. Deleting records the normalised word and a timestamp;
+a copy is dropped when a tombstone is newer than the last time it was touched. Kept to
+300 entries and 60 days.
+
+**Numbers had to be repaired.** Each device hands out `#N` independently, so a merge
+can bring two different words both calling themselves `#3`. The older keeps it; the
+other takes the next free number. Tested — it was wrong first time.
+
+### Cost
+
+Pushes are batched behind a 3.5 s timer, so a review session is not a hundred round
+trips, and flushed when the app is hidden. A pull runs on open and when the app comes
+back to the foreground, at most every 15 s.
+
 ## Leaderboard
 
 Off until you configure it. Unconfigured, `/api/*` answers `503` and the screen keeps

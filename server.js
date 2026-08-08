@@ -26,7 +26,8 @@ const ROOT = __dirname;
    These stop one noisy client, not a distributed flood. A real DDoS is
    absorbed at the edge (see README: put Cloudflare in front). */
 const RL_WINDOW_MS = 10_000;   // sliding window
-const RL_MAX = 120;            // requests per IP per window
+const RL_MAX = Number(process.env.RATE_LIMIT_MAX) || 120;   // per IP, per window
+                               // raise it behind a CDN, where many users share an exit IP
 const RL_MAX_TRACKED = 20_000; // bounded so the limiter cannot itself be a leak
 const GLOBAL_MAX = 3_000;      // ~300 rps across everyone: a backstop, not a shield
 const MAX_URL = 512;
@@ -258,14 +259,23 @@ function cacheFor(hit, query) {
 
 /* ---------- hardening the socket layer ---------- */
 server.headersTimeout = 12_000;     // slowloris: headers must arrive quickly
-server.requestTimeout = 20_000;
+// keepAliveTimeout must fire FIRST, so an idle socket closes cleanly rather than
+// being torn down by the request timer while the browser is reusing it
 server.keepAliveTimeout = 20_000;
+server.requestTimeout = 30_000;
 server.maxRequestsPerSocket = 400;
 server.maxHeadersCount = 60;
 server.maxConnections = 2_000;
 server.on('clientError', (err, socket) => {
-  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-  else socket.destroy();
+  /* Only a genuine parse error earns a reply. A reset or a timeout on an idle
+     keep-alive socket has to be closed in silence: the browser may already be
+     reusing that socket, and writing 400 into it turns its next navigation into
+     a failed request out of nowhere. */
+  const code = String((err && err.code) || '');
+  const quiet = !socket.writable || socket.writableEnded ||
+                code === 'ECONNRESET' || /TIMEOUT/i.test(code);
+  if (quiet) { socket.destroy(); return; }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
 });
 
 /* Railway sends SIGTERM on redeploy; finish in-flight requests first */
