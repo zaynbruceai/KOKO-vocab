@@ -52,6 +52,11 @@ const TILT_MAX = 9;        // degrees the card leans toward your finger
 const PRESS_SCALE = 0.974;
 const TAP_SLOP = 14;       // px of travel still counted as a tap
 
+/* swipe to grade */
+const SWIPE_ARM = 11;      // px sideways before a drag is read as a swipe
+const SWIPE_ROT = 13;      // degrees the card turns at the point of no return
+const SWIPE_FLICK = 0.55;  // px/ms that counts as a throw rather than a drag
+
 /* ───────────── storage ───────────── */
 const DEFAULTS = {
   cards: [], theme: null, lang: null,
@@ -659,6 +664,7 @@ function showCard(first) {
 
   // reset the flip with no visible motion
   resetTilt(true);
+  resetSwipe();               // inside resetTilt's transition-free window
   cardLift.classList.remove('flipping', 'out-up', 'out-down');
   faceBack.classList.remove('reveal');
   const prev = cardInner.style.transition;
@@ -835,6 +841,8 @@ const ptr = { down: false, id: null, rect: null, x0: 0, y0: 0, moved: 0, t0: 0,
 
 function writeTilt() {
   ptr.raf = 0;
+  if (swipe.on) return writeSwipe();
+  if (reduceMotion) return;
   const r = ptr.rect;
   if (!r || !r.width) return;
   const px = Math.min(1, Math.max(0, (ptr.ev.x - r.left) / r.width)) - 0.5;
@@ -871,32 +879,175 @@ function resetTilt(instant) {
   cardTilt.style.willChange = '';
 }
 
+/* ---------- swipe to grade ----------
+   Left is the red cross, right is the green tick: the same two answers the
+   buttons give, reached without moving your thumb to them. It is armed only
+   once the answer is showing — a verdict on a word you have not seen yet would
+   be meaningless, and the front of the card belongs to tap-to-flip. */
+const swipe = { on: false, dx: 0, dy: 0, w: 0, need: 0, armed: false,
+                vx: 0, lx: 0, lt: 0 };
+const badgeEl = $('swipe-badge');
+const tintEls = [$('swipe-tint'), $('swipe-veil')];   // behind the card, and in front
+
+function beginSwipe() {
+  swipe.on = true; swipe.armed = false;
+  swipe.dx = swipe.dy = 0; swipe.vx = 0;
+  swipe.lx = ptr.x0; swipe.lt = performance.now();
+  swipe.w = (ptr.rect && ptr.rect.width) || cardInner.offsetWidth || 320;
+  /* far enough that it cannot happen by accident, near enough to reach with a
+     thumb that is already resting on the card */
+  swipe.need = Math.max(58, Math.min(swipe.w * 0.3, 130));
+
+  // the card is being carried now, not pressed: drop the lean and the shine
+  const s = cardTilt.style;
+  s.setProperty('--tx', '0deg');
+  s.setProperty('--ty', '0deg');
+  s.setProperty('--ps', '1');
+  s.setProperty('--sheen-o', '0');
+  cardTilt.style.willChange = 'transform';
+  cardTilt.classList.add('tracking');
+  cardTilt.classList.remove('flinging');
+  badgeEl.classList.add('on');
+  tintEls.forEach(el => el.classList.remove('fade'));   // colour tracks, not trails
+}
+
+function writeSwipe() {
+  const dx = swipe.dx;
+  const right = dx > 0;
+  const p = Math.min(1, Math.abs(dx) / swipe.need);
+  const e = p * p * (3 - 2 * p);      // ease the colour in, not the movement
+  const s = cardTilt.style;
+  s.setProperty('--sx', dx.toFixed(1) + 'px');
+  // a little of the vertical, so the card feels held rather than railed
+  s.setProperty('--sy', (swipe.dy * 0.3).toFixed(1) + 'px');
+  s.setProperty('--sr', (Math.max(-1, Math.min(1, dx / swipe.w * 1.7)) * SWIPE_ROT).toFixed(2) + 'deg');
+
+  badgeEl.classList.toggle('to-yes', right);
+  badgeEl.style.setProperty('--sw-p', e.toFixed(3));
+  badgeEl.style.opacity = e.toFixed(3);
+  paintTint(right, e * 0.92);
+
+  // one tap of feedback at the line, so the commit point can be felt blind
+  if ((p >= 1) !== swipe.armed) {
+    swipe.armed = p >= 1;
+    if (swipe.armed) haptic('impact', 'light');
+  }
+}
+
+function paintTint(right, o) {
+  if (reduceMotion) return;
+  tintEls.forEach(el => {
+    el.style.setProperty('--sw-c', right ? 'var(--yes)' : 'var(--no)');
+    el.style.setProperty('--sw-x', right ? '100%' : '0%');
+    el.style.opacity = o.toFixed(3);
+  });
+}
+
+function fadeTint() {
+  tintEls.forEach(el => { el.classList.add('fade'); el.style.opacity = '0'; });
+}
+
+/* Past the line, or thrown hard enough in the direction it is already going.
+   Velocity matters on its own: a short fast flick reads as decisive. */
+function endSwipe(allowCommit) {
+  const dx = swipe.dx, right = dx > 0;
+  const flick = Math.abs(swipe.vx) > SWIPE_FLICK && Math.abs(dx) > 26 &&
+                (swipe.vx > 0) === right;
+  const commit = allowCommit && (Math.abs(dx) >= swipe.need || flick);
+  swipe.on = false;
+  badgeEl.classList.remove('on');
+  if (commit) flingCard(right); else cancelSwipe();
+}
+
+function cancelSwipe() {
+  const s = cardTilt.style;
+  s.setProperty('--sx', '0px');
+  s.setProperty('--sy', '0px');
+  s.setProperty('--sr', '0deg');      // the spring on .card-tilt carries it home
+  badgeEl.style.opacity = '0';
+  badgeEl.style.setProperty('--sw-p', '0');
+  fadeTint();
+  cardTilt.style.willChange = '';
+}
+
+function flingCard(right) {
+  const g = right ? 'direct' : 'fail';
+  if (!reduceMotion) {
+    const dist = (window.innerWidth || 400) * 0.9 + swipe.w * 0.6;
+    cardTilt.classList.add('flinging');
+    const s = cardTilt.style;
+    s.setProperty('--sx', (right ? dist : -dist).toFixed(0) + 'px');
+    s.setProperty('--sr', ((right ? 1 : -1) * (SWIPE_ROT + 5)) + 'deg');
+    cardTilt.style.opacity = '0';
+    badgeEl.style.opacity = '0';
+    // the room flashes the verdict, then lets go of it
+    paintTint(right, 0.95);
+    commitStyle(tintEls[0], fadeTint);
+  }
+  gradeCard(g, true);
+}
+
+/* wipe the carry with no motion of its own — the next card must not slide in
+   from wherever the last one was thrown */
+function resetSwipe() {
+  swipe.on = false; swipe.armed = false; swipe.dx = swipe.dy = 0;
+  cardTilt.classList.remove('flinging');
+  badgeEl.classList.remove('on');
+  badgeEl.style.opacity = '0';
+  badgeEl.style.setProperty('--sw-p', '0');
+  const s = cardTilt.style;
+  s.setProperty('--sx', '0px');
+  s.setProperty('--sy', '0px');
+  s.setProperty('--sr', '0deg');
+  cardTilt.style.opacity = '';
+  fadeTint();                 // nothing is being carried, so nothing is lit
+}
+
 cardInner.addEventListener('pointerdown', e => {
-  if (busy || reduceMotion || e.target.closest('.mnem-toggle, .say')) return;
+  if (busy || e.target.closest('.mnem-toggle, .say')) return;
   ptr.down = true; ptr.id = e.pointerId;
   ptr.rect = cardInner.getBoundingClientRect();   // cached for the whole gesture
   ptr.x0 = e.clientX; ptr.y0 = e.clientY; ptr.moved = 0;
   ptr.t0 = performance.now();
+  try { cardInner.setPointerCapture(e.pointerId); } catch (err) {}
+  // the gesture is still followed with motion turned down — carrying a card is
+  // the user's own movement — but nothing leans, presses or shines
+  if (reduceMotion) return;
   cardTilt.style.willChange = 'transform';
   cardTilt.classList.add('tracking');
   cardTilt.style.setProperty('--ps', PRESS_SCALE);
   cardTilt.style.setProperty('--sheen-o', '1');
-  try { cardInner.setPointerCapture(e.pointerId); } catch (err) {}
   trackTo(e.clientX, e.clientY);
 });
 
 cardInner.addEventListener('pointermove', e => {
   if (!ptr.down || e.pointerId !== ptr.id) return;
-  ptr.moved = Math.max(ptr.moved, Math.hypot(e.clientX - ptr.x0, e.clientY - ptr.y0));
+  const dx = e.clientX - ptr.x0, dy = e.clientY - ptr.y0;
+  ptr.moved = Math.max(ptr.moved, Math.hypot(dx, dy));
+
+  /* A drag becomes a swipe once it is clearly sideways. Committing to one or
+     the other early means a lean never turns into an accidental verdict. */
+  if (!swipe.on && flipped && !busy &&
+      Math.abs(dx) > SWIPE_ARM && Math.abs(dx) > Math.abs(dy) * 1.15) beginSwipe();
+
+  if (swipe.on) {
+    const now = performance.now(), dt = now - swipe.lt;
+    // smoothed, so one stuttering frame near release cannot fake a flick
+    if (dt > 0) swipe.vx = swipe.vx * 0.55 + ((e.clientX - swipe.lx) / dt) * 0.45;
+    swipe.lx = e.clientX; swipe.lt = now;
+    swipe.dx = dx; swipe.dy = dy;
+  }
   trackTo(e.clientX, e.clientY);
 });
 
 function releasePointer(e, flip) {
   if (!ptr.down || (e && e.pointerId !== ptr.id)) return;
+  const swiping = swipe.on;
   const quick = performance.now() - ptr.t0 < 900;
   const tapped = ptr.moved < TAP_SLOP && quick;
-  resetTilt(false);
-  if (flip && tapped) doFlip(!flipped);
+  resetTilt(false);                    // clears 'tracking', so the spring is back
+  if (swiping) { endSwipe(flip); return; }
+  if (flip && tapped && !reduceMotion) doFlip(!flipped);
 }
 cardInner.addEventListener('pointerup', e => releasePointer(e, true));
 cardInner.addEventListener('pointercancel', e => releasePointer(e, false));
@@ -905,7 +1056,10 @@ cardInner.addEventListener('pointercancel', e => releasePointer(e, false));
 cardInner.addEventListener('click', e => {
   if (e.target.closest('.mnem-toggle, .say')) return;
   if (Date.now() - sayPressedAt < 700) return;   // retargeted from the speaker
-  if (reduceMotion || !e.detail) doFlip(!flipped);   // detail 0 = synthetic (keyboard)
+  if (!e.detail) { doFlip(!flipped); return; }   // detail 0 = synthetic (keyboard)
+  // the pointer path flips on release; this is only the reduced-motion case,
+  // and a drag that ended here was a swipe or a scratch, not a tap
+  if (reduceMotion && ptr.moved <= TAP_SLOP) doFlip(!flipped);
 });
 cardInner.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); doFlip(!flipped); }
@@ -946,7 +1100,7 @@ function revealGrade(show) {
 }
 
 /* ---------- grading ---------- */
-function gradeCard(g) {
+function gradeCard(g, swiped) {
   if (busy) return;
   const c = queue[idx];
   if (!c) return;
@@ -964,9 +1118,13 @@ function gradeCard(g) {
   if (g === 'fail' && queue.length < SESSION_MAX + 6) queue.push(c);
 
   busy = true;
-  resetTilt(true);
   cardLift.classList.remove('in', 'flipping');
-  cardLift.classList.add(g === 'fail' ? 'out-down' : 'out-up');
+  /* a swiped card is already on its way out sideways; the scripted exit would
+     fight it, and resetting the tilt would cut the throw off mid-air */
+  if (!swiped) {
+    resetTilt(true);
+    cardLift.classList.add(g === 'fail' ? 'out-down' : 'out-up');
+  }
   deckEl.classList.add('promote');   // the stack steps forward as the card leaves
 
   const advance = () => {
@@ -1047,8 +1205,9 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea')) return;
   if (!flipped && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); doFlip(true); return; }
   if (flipped) {
-    if (e.key === '1') gradeCard('fail');
-    if (e.key === '2') gradeCard('direct');
+    // the arrows read as the same two directions the card is swiped in
+    if (e.key === '1' || e.key === 'ArrowLeft') gradeCard('fail');
+    if (e.key === '2' || e.key === 'ArrowRight') gradeCard('direct');
   }
 });
 
