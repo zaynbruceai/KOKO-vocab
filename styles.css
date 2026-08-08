@@ -122,6 +122,13 @@ body{
   touch-action:manipulation;
   transition:background var(--d-soft) ease,color var(--d-soft) ease;
 }
+/* A card being carried or thrown reaches past the edge of the screen. Without
+   this the document grows sideways to contain it, the browser hands back a
+   scrollable strip, and the whole page slides around under the swiping finger.
+   `clip` rather than `hidden`: hidden would make the body a scroll container
+   and take the sticky/fixed layers with it. */
+html,body{overflow-x:clip}
+@supports not (overflow:clip){html,body{overflow-x:hidden}}
 button,input,textarea{font:inherit;color:inherit}
 button{background:none;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 ol,ul{list-style:none}
@@ -472,33 +479,19 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 
 /* ---------- swipe verdict ---------- */
-.swipe-badge{
+.swipe-ring{
   position:absolute;inset:0;z-index:3;pointer-events:none;
+  border-radius:var(--r-card);
+  border:2.5px solid currentColor;
   /* just clear of both faces. Any further forward and the perspective would
      magnify the ring off the card's own edge */
   transform:translateZ(6px);
   opacity:0;color:var(--no);
+  box-shadow:0 0 34px color-mix(in srgb,currentColor 45%,transparent);
   transition:opacity var(--d-soft) ease;
 }
-.swipe-badge.on{transition:none}       /* while carried it answers the finger */
-.swipe-badge.to-yes{color:var(--yes)}
-.sb-ring{
-  position:absolute;inset:0;border-radius:var(--r-card);
-  border:2.5px solid currentColor;
-  box-shadow:0 0 34px color-mix(in srgb,currentColor 45%,transparent);
-}
-.sb-chip{
-  position:absolute;top:var(--sp-5);left:50%;
-  width:62px;height:62px;border-radius:50%;
-  display:grid;place-items:center;
-  background:var(--surface);
-  box-shadow:inset 0 0 0 2.5px currentColor,var(--shadow-2);
-  /* grows into certainty: small while the swipe could still be taken back */
-  transform:translateX(-50%) scale(calc(.74 + var(--sw-p,0) * .26));
-}
-.sb-chip .ico{width:30px;height:30px;stroke-width:2.8}
-.sb-yes,.swipe-badge.to-yes .sb-no{display:none}
-.swipe-badge.to-yes .sb-yes{display:block}
+.swipe-ring.on{transition:none}        /* while carried it answers the finger */
+.swipe-ring.to-yes{color:var(--yes)}
 
 /* The colour is not on the card but on the room around it — the whole screen
    answers, which is what makes the verdict feel decided before you let go.
@@ -653,6 +646,18 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .g-fail .ico,.g-ok .ico{color:inherit}
 .g-fail:active{background:color-mix(in srgb,var(--no) 16%,var(--surface))}
 .g-ok:active{background:color-mix(in srgb,var(--yes) 16%,var(--surface))}
+
+/* A card carried toward one of these swells it: the mark at the bottom is the
+   one about to be pressed, so it is the one that answers — no second mark on
+   the card saying the same thing twice. JS writes --gp, 0 → 1. */
+.g{transform:scale(calc(1 + var(--gp,0) * .09))}
+.g .ico{transform:scale(calc(1 + var(--gp,0) * .34))}
+.g::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;
+  background:currentColor;opacity:calc(var(--gp,0) * .15);
+}
+/* 1:1 with the finger while it is carried, eased only on the way back */
+.grade.tracking .g,.grade.tracking .g .ico{transition:none}
 /* confirmation ring on the button you actually chose */
 .g.chosen::after{
   content:"";position:absolute;inset:0;border-radius:inherit;

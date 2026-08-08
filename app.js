@@ -886,8 +886,19 @@ function resetTilt(instant) {
    be meaningless, and the front of the card belongs to tap-to-flip. */
 const swipe = { on: false, dx: 0, dy: 0, w: 0, need: 0, armed: false,
                 vx: 0, lx: 0, lt: 0 };
-const badgeEl = $('swipe-badge');
+const ringEl = $('swipe-ring');
 const tintEls = [$('swipe-tint'), $('swipe-veil')];   // behind the card, and in front
+const gradeEl = $('grade');
+const gBtn = {
+  fail: document.querySelector('.g[data-g="fail"]'),
+  direct: document.querySelector('.g[data-g="direct"]')
+};
+
+/* the button the card is being carried toward swells to meet it */
+function leanGrade(right, p) {
+  gBtn.fail.style.setProperty('--gp', right ? '0' : p);
+  gBtn.direct.style.setProperty('--gp', right ? p : '0');
+}
 
 function beginSwipe() {
   swipe.on = true; swipe.armed = false;
@@ -907,7 +918,8 @@ function beginSwipe() {
   cardTilt.style.willChange = 'transform';
   cardTilt.classList.add('tracking');
   cardTilt.classList.remove('flinging');
-  badgeEl.classList.add('on');
+  ringEl.classList.add('on');
+  gradeEl.classList.add('tracking');
   tintEls.forEach(el => el.classList.remove('fade'));   // colour tracks, not trails
 }
 
@@ -922,9 +934,9 @@ function writeSwipe() {
   s.setProperty('--sy', (swipe.dy * 0.3).toFixed(1) + 'px');
   s.setProperty('--sr', (Math.max(-1, Math.min(1, dx / swipe.w * 1.7)) * SWIPE_ROT).toFixed(2) + 'deg');
 
-  badgeEl.classList.toggle('to-yes', right);
-  badgeEl.style.setProperty('--sw-p', e.toFixed(3));
-  badgeEl.style.opacity = e.toFixed(3);
+  ringEl.classList.toggle('to-yes', right);
+  ringEl.style.opacity = e.toFixed(3);
+  leanGrade(right, e.toFixed(3));
   paintTint(right, e * 0.92);
 
   // one tap of feedback at the line, so the commit point can be felt blind
@@ -955,7 +967,9 @@ function endSwipe(allowCommit) {
                 (swipe.vx > 0) === right;
   const commit = allowCommit && (Math.abs(dx) >= swipe.need || flick);
   swipe.on = false;
-  badgeEl.classList.remove('on');
+  // both let go of the finger here: what follows is eased, not dragged
+  ringEl.classList.remove('on');
+  gradeEl.classList.remove('tracking');
   if (commit) flingCard(right); else cancelSwipe();
 }
 
@@ -964,8 +978,8 @@ function cancelSwipe() {
   s.setProperty('--sx', '0px');
   s.setProperty('--sy', '0px');
   s.setProperty('--sr', '0deg');      // the spring on .card-tilt carries it home
-  badgeEl.style.opacity = '0';
-  badgeEl.style.setProperty('--sw-p', '0');
+  ringEl.style.opacity = '0';
+  leanGrade(true, '0');               // either way, both settle back to rest
   fadeTint();
   cardTilt.style.willChange = '';
 }
@@ -979,7 +993,7 @@ function flingCard(right) {
     s.setProperty('--sx', (right ? dist : -dist).toFixed(0) + 'px');
     s.setProperty('--sr', ((right ? 1 : -1) * (SWIPE_ROT + 5)) + 'deg');
     cardTilt.style.opacity = '0';
-    badgeEl.style.opacity = '0';
+    ringEl.style.opacity = '0';
     // the room flashes the verdict, then lets go of it
     paintTint(right, 0.95);
     commitStyle(tintEls[0], fadeTint);
@@ -992,9 +1006,10 @@ function flingCard(right) {
 function resetSwipe() {
   swipe.on = false; swipe.armed = false; swipe.dx = swipe.dy = 0;
   cardTilt.classList.remove('flinging');
-  badgeEl.classList.remove('on');
-  badgeEl.style.opacity = '0';
-  badgeEl.style.setProperty('--sw-p', '0');
+  ringEl.classList.remove('on');
+  ringEl.style.opacity = '0';
+  gradeEl.classList.remove('tracking');
+  leanGrade(true, '0');
   const s = cardTilt.style;
   s.setProperty('--sx', '0px');
   s.setProperty('--sy', '0px');
