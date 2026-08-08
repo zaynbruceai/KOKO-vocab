@@ -34,12 +34,15 @@ function syncViewport() {
   const h = tg && tg.viewportStableHeight;
   r.setProperty('--vh', h ? h + 'px' : '100dvh');
   if (!inTelegram) return;
-  // 8.0+ reports these; older clients never draw over the page, so nothing
-  // is owed at the top and 0 is the honest answer
-  const safe = tg.safeAreaInset || {}, content = tg.contentSafeAreaInset || {};
-  r.setProperty('--safe-top', ((safe.top || 0) + (content.top || 0)) + 'px');
-  // the bottom only ever raises the CSS value — see --safe-bottom in the sheet
-  r.setProperty('--host-safe-bottom', ((safe.bottom || 0) + (content.bottom || 0)) + 'px');
+  // 8.0+ reports these. On older clients the objects are missing entirely and
+  // the CSS env() values stand — those clients never draw over the page, so
+  // what the browser reports is already the truth there.
+  const safe = tg.safeAreaInset, content = tg.contentSafeAreaInset;
+  if (!safe && !content) return;
+  const top = ((safe && safe.top) || 0) + ((content && content.top) || 0);
+  const bottom = ((safe && safe.bottom) || 0) + ((content && content.bottom) || 0);
+  r.setProperty('--safe-top', top + 'px');
+  r.setProperty('--safe-bottom', bottom + 'px');
 }
 
 /* ───────────── constants ───────────── */

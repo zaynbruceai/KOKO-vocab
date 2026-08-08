@@ -22,13 +22,14 @@
      states read as a progression of contrast rather than three colours:
      tone-1 weakest (forgot) → tone-3 strongest (owns it). Icons and labels
      carry the meaning; the tone only reinforces it. */
-  /* What the browser can tell us. Inside a mini app JS replaces the top with
-     what the host actually left free — its header has usually already spent
-     that inset, and honouring env() again reserves the space twice. The bottom
-     is only ever raised, never lowered: whatever the host says, the buttons
-     still have to clear the home indicator. */
+  /* What the browser can tell us, which is what a plain tab gets. Inside a mini
+     app the host has usually already spent these insets on its own chrome, so
+     honouring them again reserves the space twice — a band above the content
+     and a strip below it. JS replaces both with the host's own figures on the
+     clients that report them, and leaves these standing on the ones that
+     don't, where nothing is drawn over the page anyway. */
   --safe-top:env(safe-area-inset-top);
-  --safe-bottom:max(env(safe-area-inset-bottom),var(--host-safe-bottom,0px));
+  --safe-bottom:env(safe-area-inset-bottom);
 
   --r-card:30px; --r-box:20px; --r-btn:16px; --r-in:14px;
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px;
@@ -120,11 +121,17 @@ html[data-theme="light"]{
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none !important}
 html{-webkit-text-size-adjust:100%}
+/* The document is never taller than the part of the screen you can see. A page
+   with little on it used to be stretched to 100dvh, which inside a mini app can
+   describe a taller box than the host is showing, and the difference was blank
+   space you could scroll down into. Content longer than this still overflows
+   and scrolls normally — the cap only removes the emptiness. */
+html{height:var(--vh,100dvh)}
 body{
   font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   font-size:16px;line-height:1.5;
   background:var(--bg);color:var(--text);
-  min-height:100dvh;
+  min-height:100%;              /* of the capped html above, not of the window */
   -webkit-font-smoothing:antialiased;
   overscroll-behavior-y:none;
   touch-action:manipulation;
@@ -737,7 +744,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   border-top:1px solid var(--line);
   /* the bar is full-bleed but the tabs stay aligned with the 520px content
      column, otherwise they scatter across the width of a desktop window */
-  padding:0 max(0px,calc((100% - 520px) / 2)) env(safe-area-inset-bottom);
+  padding:0 max(0px,calc((100% - 520px) / 2)) var(--safe-bottom);
   transition:transform var(--d-soft) var(--sp-soft);
 }
 .nav.hidden{transform:translateY(120%)}
@@ -784,7 +791,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   border-radius:26px 26px 0 0;
   border-top:1px solid var(--line);
   box-shadow:var(--shadow-3);
-  padding:var(--sp-3) var(--sp-4) calc(env(safe-area-inset-bottom) + var(--sp-4));
+  padding:var(--sp-3) var(--sp-4) calc(var(--safe-bottom) + var(--sp-4));
   transform:translateY(102%);
   transition:transform var(--d-snap) var(--sp-snap);
 }
