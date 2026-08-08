@@ -563,6 +563,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   text-align:left;cursor:pointer;
   touch-action:none;                 /* we own this gesture, not the scroller */
   user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;        /* iOS must not answer a drag with a menu */
   outline:1px solid transparent;     /* WebKit AA on rotated surfaces */
 }
 .card-inner.flipped{--flip:180deg}
@@ -623,6 +624,14 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   /* the 1px push stops the two coplanar faces z-fighting on WebKit */
   transform:rotateY(180deg) translateZ(1px);
   gap:var(--sp-1);align-items:center;text-align:center;overflow-y:auto;
+  /* This face scrolls when a long mnemonic needs it, which makes it a scroll
+     container covering the whole card — and on a touch screen a scroll
+     container claims the drag before the page is asked, so touch-action:none
+     up on .card-inner is never reached. A mouse never involves one, which is
+     why the swipe felt fine on a desktop and dead on a phone. pan-y hands the
+     vertical back and keeps the horizontal, which is the swipe. */
+  touch-action:pan-y;
+  overscroll-behavior:contain;
   background:
     radial-gradient(130% 100% at 50% -10%,color-mix(in srgb,var(--brand) 10%,transparent) 0%,transparent 70%),
     var(--surface);

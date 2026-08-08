@@ -230,7 +230,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m =>
 /* Only http(s) reaches an <img src>. Escaping already blocks attribute
    break-out; this blocks the scheme itself, which matters once leaderboard
    photo URLs start arriving from a server rather than from Telegram. */
-const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+const safeUrl = u => {
+  const s = String(u || '').trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  /* A same-origin path, for the leaderboard's own avatar proxy. The negative
+     lookahead matters: "//evil.example/x" is a protocol-relative URL to another
+     host entirely, and it would otherwise sail through as if it were a path. */
+  if (/^\/(?!\/)/.test(s)) return s;
+  return '';
+};
 
 /* JSON.parse turns a literal "__proto__" key into an *own* property, and
    Object.assign copies it with [[Set]] — which fires the prototype setter.
