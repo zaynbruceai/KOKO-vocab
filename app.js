@@ -996,11 +996,15 @@ function fadeTint() {
 
 /* Past the line, or thrown hard enough in the direction it is already going.
    Velocity matters on its own: a short fast flick reads as decisive. */
-function endSwipe(allowCommit) {
+function endSwipe(released) {
   const dx = swipe.dx, right = dx > 0;
-  const flick = Math.abs(swipe.vx) > SWIPE_FLICK && Math.abs(dx) > 26 &&
+  // a throw is only a throw if the finger actually left the glass
+  const flick = released && Math.abs(swipe.vx) > SWIPE_FLICK && Math.abs(dx) > 26 &&
                 (swipe.vx > 0) === right;
-  const commit = allowCommit && (Math.abs(dx) >= swipe.need || flick);
+  /* Distance counts even when the pointer was cancelled rather than released —
+     the host taking the touch back after the card is already past the line
+     should not quietly undo a choice that was plainly made. */
+  const commit = Math.abs(dx) >= swipe.need || flick;
   swipe.on = false;
   // both let go of the finger here: what follows is eased, not dragged
   ringEl.classList.remove('on');
@@ -1089,6 +1093,21 @@ cardInner.addEventListener('pointermove', e => {
   }
   trackTo(e.clientX, e.clientY);
 });
+
+/* touch-action states our intent, but it is only consulted for the axis the
+   nearest scroll container cannot handle, and hosts differ on where that walk
+   stops. Refusing the default outright is the guarantee: the moment a drag is
+   clearly sideways it is ours, and no scroller may take it back mid-swipe.
+   Vertical is left alone, so a long mnemonic can still be read. */
+cardInner.addEventListener('touchmove', e => {
+  if (!ptr.down) return;
+  const t = e.touches && e.touches[0];
+  if (!t) return;
+  const dx = t.clientX - ptr.x0, dy = t.clientY - ptr.y0;
+  if (swipe.on || (flipped && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy))) {
+    e.preventDefault();
+  }
+}, { passive: false });
 
 function releasePointer(e, flip) {
   if (!ptr.down || (e && e.pointerId !== ptr.id)) return;
@@ -2805,9 +2824,14 @@ lang = db.lang || I.detect(
   (inTelegram && tgUser && tgUser.language_code) || navigator.language || 'uz');
 applyLang(lang);
 
-const sysTheme = inTelegram && tg.colorScheme ? tg.colorScheme
-  : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-applyTheme(db.theme || sysTheme);
+/* Light is the app's own default, not the host's. Following tg.colorScheme
+   meant the same new user opened a different app depending on a Telegram
+   setting they were not thinking about, and the light theme is the one this
+   was designed against. Anyone who wants dark says so in Settings, and that
+   choice is what db.theme holds. index.html carries data-theme="light" for
+   the same reason — the attribute has to be right before this file runs, or
+   the first paint is dark and then snaps. */
+applyTheme(db.theme || 'light');
 
 if (tg) {
   try {
@@ -2826,7 +2850,10 @@ if (tg) {
         else go('home');
       });
     }
-    tg.onEvent('themeChanged', () => { if (!db.theme) applyTheme(tg.colorScheme); });
+    /* Not to adopt Telegram's scheme — the default is ours now — but because
+       switching it resets the header and background colours applyTheme sets,
+       and without this the chrome keeps the old theme's colour. */
+    tg.onEvent('themeChanged', () => applyTheme(db.theme || 'light'));
   } catch (e) {}
 }
 
