@@ -106,6 +106,33 @@ words average ~3 characters and each unique word is synthesised once, so 10,000 
 is about **$0.12** on Google Cloud Standard voices, or **$0.48** on Neural2. The cost
 is the plumbing — an API key, an audio cache, storage — not the bill.
 
+## The three steps, on the home screen
+
+```
+ 1  Cards                20  →      lime      #64C533
+ 2  Quiz                 20  →      green     #2F8049
+ 3  Writing              20  →      deep      #17563A
+```
+
+One word each. The step number says which rung, the colour says how hard, the
+count says how much is waiting — and the stat row above has already said how the
+deck stands, so nothing here repeats it.
+
+**One hue at three depths, not three colours.** Three unrelated hues would say
+"three unrelated places". The same green getting darker says "the same thing,
+harder", and it adds no new colour to an app whose rule is that every colour
+means exactly one thing — lime is the primary action, gold is the streak,
+green/red are right and wrong inside a session.
+
+The depth pays for itself twice. White on the lime measures **2.19:1**; the two
+deeper greens land at **4.88:1** and **8.65:1** (1.91 / 3.63 / 6.06 on black).
+The steps carrying the most reading are the ones you can actually read.
+
+**A step you cannot take yet goes grey, not faint.** A washed-out green reads as
+a rendering fault; an unfilled row reads as *not yet*. In place of the count it
+shows the one short thing in the way — `Done`, `No words`, `3+ words`,
+`Cards first` — never a sentence.
+
 ## Step two — the quiz
 
 The card asks you to grade yourself, and a learner who has just read the answer is

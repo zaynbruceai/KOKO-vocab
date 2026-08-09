@@ -86,7 +86,7 @@ const I = window.KOKO_I18N;
 let lang = 'uz';
 let userName = '';
 let userPhoto = '';   // Telegram profile photo, when the launch context provides one
-/* t('ctaToday', {n: 5}) — missing keys fall back to Uzbek, then to the key */
+/* t('quizNeed', {n: 3}) — missing keys fall back to Uzbek, then to the key */
 function t(key, vars) {
   let s = (I.T[lang] && I.T[lang][key]) != null ? I.T[lang][key] : (I.T.uz[key] != null ? I.T.uz[key] : key);
   if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
@@ -483,27 +483,30 @@ function renderHome() {
   countTo($('streak-n'), alive ? (db.streak || 0) : 0);
   $('btn-streak').classList.toggle('lit', alive && (db.streak || 0) > 0);
 
+  /* A step shows a bare count, or — when it cannot be taken yet — the one
+     short thing standing in the way. Never both, and never a sentence: the
+     stat row above has already said how the deck stands. */
+  const step = (btn, meta, n, blocked) => {
+    $(btn).disabled = !n;
+    const el = $(meta);
+    el.textContent = n ? n : t(blocked);
+    el.classList.toggle('word', !n);
+  };
+
   const n = Math.min(due + Math.min(fresh, NEW_PER_SESSION), SESSION_MAX);
-  $('btn-start').disabled = n === 0;
-  $('cta-sub').textContent = n === 0
-    ? (total === 0 ? t('ctaEmpty') : t('ctaDone'))
-    : t('ctaToday', { n: n });
+  step('btn-start', 'cta-sub', n, total === 0 ? 'metaNoWords' : 'metaDone');
 
   /* Step two is not gated on anything being due — checking yourself on words
      you have already seen is the point of it. What it does need is enough of
      a deck to build wrong answers out of. */
   const qn = quizQueue().length;
-  const canQuiz = qn > 0 && total >= QUIZ_OPTS;
-  $('btn-quiz').disabled = !canQuiz;
-  $('quiz-sub').textContent = canQuiz ? t('quizSub', { n: qn })
-    : (total === 0 ? t('ctaEmpty') : t('quizNeed', { n: QUIZ_OPTS }));
+  step('btn-quiz', 'quiz-sub', total >= QUIZ_OPTS ? qn : 0,
+       total === 0 ? 'metaNoWords' : 'metaNeed3');
 
   /* Step three needs no distractors, only a word you have actually met —
      spelling one from nothing is impossible on a first meeting. */
-  const tn = typeQueue().length;
-  $('btn-type').disabled = tn === 0;
-  $('type-sub').textContent = tn ? t('typeSub', { n: tn })
-    : (total === 0 ? t('ctaEmpty') : t('typeNeed'));
+  step('btn-type', 'type-sub', typeQueue().length,
+       total === 0 ? 'metaNoWords' : 'metaAfter1');
 }
 
 /* ───────────── deck ───────────── */

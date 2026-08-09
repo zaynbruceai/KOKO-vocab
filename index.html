@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=6392be71">
+<link rel="stylesheet" href="styles.css?v=fa91e9f6">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -57,31 +57,27 @@
       </div>
     </div>
 
-    <button class="cta" id="btn-start">
+    <!-- one word each: the step number says which rung, the colour says how
+         hard, and the count says how much is waiting. Nothing else earns room. -->
+    <button class="cta cta-1" id="btn-start">
       <span class="cta-step" aria-hidden="true">1</span>
-      <span class="cta-txt">
-        <span class="cta-main" data-i18n="ctaMain">Takrorlashni boshlash</span>
-        <span class="cta-sub" id="cta-sub"></span>
-      </span>
+      <span class="cta-main" data-i18n="ctaMain">Kartalar</span>
+      <span class="cta-meta tnum" id="cta-sub"></span>
       <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
 
-    <button class="cta cta-alt" id="btn-quiz">
+    <button class="cta cta-2" id="btn-quiz">
       <span class="cta-step" aria-hidden="true">2</span>
-      <span class="cta-txt">
-        <span class="cta-main" data-i18n="quizCta">Savol-javob</span>
-        <span class="cta-sub" id="quiz-sub"></span>
-      </span>
-      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M4 7h8M4 12h8M4 17h5"/><path d="m14.5 16.5 2 2 4-4"/></svg>
+      <span class="cta-main" data-i18n="quizCta">Test</span>
+      <span class="cta-meta tnum" id="quiz-sub"></span>
+      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
 
-    <button class="cta cta-alt" id="btn-type">
+    <button class="cta cta-3" id="btn-type">
       <span class="cta-step" aria-hidden="true">3</span>
-      <span class="cta-txt">
-        <span class="cta-main" data-i18n="typeCta">O'zim yozaman</span>
-        <span class="cta-sub" id="type-sub"></span>
-      </span>
-      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M4 6h16v10H4z"/><path d="M7.5 9.5h.01M11 9.5h.01M14.5 9.5h.01M8 12.8h8"/></svg>
+      <span class="cta-main" data-i18n="typeCta">Yozish</span>
+      <span class="cta-meta tnum" id="type-sub"></span>
+      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
   </section>
 
@@ -649,7 +645,7 @@
 <!-- filled only while printing -->
 <div id="print-sheet" aria-hidden="true"></div>
 
-<script src="i18n.js?v=35e32108"></script>
-<script src="app.js?v=701c7119"></script>
+<script src="i18n.js?v=85970bd8"></script>
+<script src="app.js?v=933ace76"></script>
 </body>
 </html>

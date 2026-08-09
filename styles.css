@@ -77,6 +77,11 @@ html[data-theme="dark"]{
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this green is the fallback and the floor. */
   --brand:#6BD337;
+  /* The same hue, two rungs down, for steps two and three. Not decoration:
+     depth is the only axis that says "harder" without a label, and it happens
+     to buy back the contrast the white type costs on the lime. */
+  --brand-2:#35985A;
+  --brand-3:#1D7048;
   /* white, by request. Note what it costs: 1.9:1 against the lime, where the
      dark ink it replaced measured 8.1:1. See the note over --gold. */
   --on-brand:#FFFFFF;
@@ -100,7 +105,9 @@ html[data-theme="dark"]{
   --fire:var(--gold);   /* on near-black this is 11.6:1 and needs no help */
   /* a white block on black is already maximum emphasis; a glow under it only
      adds fuzz, and a black shadow on black is invisible — so: nothing */
-  --lift:0 12px 34px -16px color-mix(in srgb,var(--brand) 75%,transparent);
+  /* --step-ink resolves at the element that uses this, so each step throws a
+     glow in its own green; anything else falls back to the brand */
+  --lift:0 12px 34px -16px color-mix(in srgb,var(--step-ink,var(--brand)) 75%,transparent);
   --lift-gold:0 12px 34px -16px color-mix(in srgb,var(--gold) 75%,transparent);
 }
 html[data-theme="light"]{
@@ -128,6 +135,9 @@ html[data-theme="light"]{
   /* the same lime, one step down: this theme paints it on white as well as
      under it, and the swatch value sits at 1.9:1 against paper */
   --brand:#64C533;
+  /* deeper on paper than on black — the ground under them is brighter here */
+  --brand-2:#2F8049;
+  --brand-3:#17563A;
   --on-brand:#FFFFFF;
   /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
@@ -277,59 +287,74 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--brand)}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
 
-/* ---------- CTA ---------- */
+/* ---------- the three steps ----------
+   One ladder, three rungs, so one hue at three depths rather than three
+   colours. Three unrelated hues would say "three unrelated places"; the same
+   green getting darker says "the same thing, harder" without a word of
+   explanation — and it adds no new colour to an app whose rule is that every
+   colour means exactly one thing.
+
+   The depth pays for itself twice: white on the lime measures 1.9:1, and the
+   two deeper greens land near 5:1 and 8:1, so the steps that carry the most
+   text are the ones you can actually read. */
 .cta{
+  --step-ink:var(--brand);
   position:relative;overflow:hidden;
   width:100%;display:flex;align-items:center;gap:var(--sp-3);
-  padding:18px var(--sp-5);border-radius:var(--r-box);
-  background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
+  padding:17px var(--sp-4) 17px 14px;border-radius:var(--r-box);
+  background:linear-gradient(150deg,var(--step-ink),color-mix(in srgb,var(--step-ink) 82%,#000));
   color:var(--on-brand);text-align:left;
   box-shadow:var(--lift);
-  transition:transform var(--d-snap) var(--sp-snap),box-shadow var(--d-fast),opacity var(--d-fast);
-  margin-bottom:var(--sp-4);
+  transition:transform var(--d-snap) var(--sp-snap),box-shadow var(--d-fast),
+             background var(--d-fast),color var(--d-fast);
+  margin-bottom:var(--sp-3);
   animation:riseIn var(--d-soft) var(--sp-soft) 180ms both;
 }
-/* slow sheen sweep so the primary action quietly asks to be pressed */
+.cta-2{--step-ink:var(--brand-2);animation-delay:225ms}
+.cta-3{--step-ink:var(--brand-3);animation-delay:270ms}
+
+/* slow sheen sweep so the primary action quietly asks to be pressed. Only the
+   first — three buttons all glinting is a fairground, not a hierarchy. */
 .cta::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.17) 50%,transparent 62%);
   transform:translateX(-130%);
   animation:sweep 4.6s ease-in-out 1.4s infinite;
 }
+.cta-2::after,.cta-3::after{display:none}
 @keyframes sweep{0%{transform:translateX(-130%)}22%,100%{transform:translateX(130%)}}
-.cta:active{transform:scale(.965);transition-duration:var(--d-fast)}
-.cta:disabled{opacity:.42;box-shadow:none;cursor:default}
+.cta:active{transform:scale(.972);transition-duration:var(--d-fast)}
+/* A step you cannot take now goes grey rather than going faint: a washed-out
+   green reads as a rendering fault, an unfilled row reads as "not yet". */
+.cta:disabled{
+  background:var(--surface-2);color:var(--faint);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--text) 10%,transparent);
+  cursor:default;
+}
 .cta:disabled::after{display:none}
 .cta:disabled:active{transform:none}
-.cta-txt{flex:1;min-width:0}
-.cta-main{display:block;font-size:17px;font-weight:700;letter-spacing:-.01em}
-.cta-sub{display:block;font-size:13px;opacity:.82;margin-top:2px}
-.cta-ico{width:24px;height:24px;stroke-width:2.1;transition:transform var(--d-snap) var(--sp-snap)}
-.cta:active .cta-ico{transform:translateX(5px)}
+.cta:disabled .cta-step{background:var(--surface-3);color:var(--faint)}
 
-/* The two home actions are steps in an order, so they are numbered rather than
-   merely stacked. Only the first carries the brand ground: two filled buttons
-   would read as a choice between equals, and the quiz is what comes after. */
+.cta-main{
+  flex:1;min-width:0;
+  font-size:17.5px;font-weight:700;letter-spacing:-.015em;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* how much is waiting: a bare number, or — when the step is shut — the one
+   short thing standing in the way of it */
+.cta-meta{flex:none;font-size:16px;font-weight:700;opacity:.9;letter-spacing:-.01em}
+.cta-meta.word{font-size:12.5px;font-weight:600;opacity:.85;letter-spacing:0}
+.cta-ico{width:22px;height:22px;stroke-width:2.2;opacity:.9;
+         transition:transform var(--d-snap) var(--sp-snap)}
+.cta:active .cta-ico{transform:translateX(5px)}
+.cta:disabled .cta-ico{opacity:.55}
+
 .cta-step{
   display:grid;place-items:center;flex:none;
-  width:26px;height:26px;border-radius:9px;
-  font-size:13px;font-weight:800;line-height:1;
+  width:27px;height:27px;border-radius:9px;
+  font-size:13.5px;font-weight:800;line-height:1;
   background:rgba(255,255,255,.24);color:inherit;
 }
-/* the same real border the quiz answers carry — this button is the door into
-   that screen, and a hairline here under a fully filled button above reads as
-   a disabled control rather than as the second half of a pair */
-.cta-alt{
-  background:var(--surface);color:var(--text);
-  border:2px solid color-mix(in srgb,var(--text) 26%,transparent);
-  box-shadow:var(--shadow-1);
-  animation-delay:225ms;
-}
-.cta-alt:active{border-color:color-mix(in srgb,var(--text) 42%,transparent)}
-.cta-alt::after{display:none}          /* the sheen belongs to the primary action */
-.cta-alt .cta-step{background:var(--surface-3);color:var(--dim)}
-.cta-alt .cta-sub{color:var(--dim);opacity:1}
-.cta-alt .cta-ico{color:var(--faint)}
 
 .sec-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 
