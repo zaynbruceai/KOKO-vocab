@@ -302,20 +302,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .cta-ico{width:24px;height:24px;stroke-width:2.1;transition:transform var(--d-snap) var(--sp-snap)}
 .cta:active .cta-ico{transform:translateX(5px)}
 
-/* ---------- method card ---------- */
-.method-card{
-  background:var(--surface);border-radius:var(--r-box);padding:var(--sp-4);box-shadow:var(--glow);
-  animation:riseIn var(--d-soft) var(--sp-soft) 225ms both;
-}
 .sec-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:var(--sp-3)}
-.method-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2);font-size:14.5px}
-.method-list li{color:var(--dim)}
-.method-list b{color:var(--accent);font-weight:700}
-.method-note{
-  margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line);
-  font-size:13px;color:var(--faint);line-height:1.55;
-}
-.method-note b{color:var(--dim)}
 
 /* ---------- search ---------- */
 .search-wrap{position:relative;margin-bottom:var(--sp-4)}
