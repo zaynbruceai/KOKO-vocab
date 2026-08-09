@@ -366,7 +366,8 @@ function commitStyle(el, then) {
 }
 
 /* ───────────── router ───────────── */
-const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import', 'review', 'quiz', 'done'];
+const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import',
+                 'review', 'quiz', 'type', 'done'];
 let current = 'home';
 
 function go(name) {
@@ -379,14 +380,16 @@ function go(name) {
   current = name;
   SCREENS.forEach(s => { $('screen-' + s).hidden = (s !== name); });
 
-  const inSession = (name === 'review' || name === 'quiz' || name === 'done');
+  const SESSIONS = ['review', 'quiz', 'type'];
+  const inSession = SESSIONS.indexOf(name) >= 0 || name === 'done';
   $('nav').classList.toggle('hidden', inSession);
   document.body.classList.toggle('session', inSession);
   // reviewing is the one screen that owns the viewport outright: it must not
   // scroll, or the page slides about under a finger that is carrying a card.
-  // The quiz takes the same treatment — its answers are pinned to the bottom
-  // of the screen, and a page that scrolls under them moves the target.
-  document.body.classList.toggle('reviewing', name === 'review' || name === 'quiz');
+  // The other two steps take the same treatment — their controls are pinned to
+  // the bottom of the screen, and a page that scrolls under a keyboard moves
+  // every key out from under the finger already on its way down.
+  document.body.classList.toggle('reviewing', SESSIONS.indexOf(name) >= 0);
   document.querySelectorAll('.nav-i').forEach(b =>
     b.classList.toggle('is-on', b.dataset.goto === navName));
   movePill(navName);
@@ -467,6 +470,13 @@ function renderHome() {
   $('btn-quiz').disabled = !canQuiz;
   $('quiz-sub').textContent = canQuiz ? t('quizSub', { n: qn })
     : (total === 0 ? t('ctaEmpty') : t('quizNeed', { n: QUIZ_OPTS }));
+
+  /* Step three needs no distractors, only a word you have actually met —
+     spelling one from nothing is impossible on a first meeting. */
+  const tn = typeQueue().length;
+  $('btn-type').disabled = tn === 0;
+  $('type-sub').textContent = tn ? t('typeSub', { n: tn })
+    : (total === 0 ? t('ctaEmpty') : t('typeNeed'));
 }
 
 /* ───────────── deck ───────────── */
@@ -1246,15 +1256,15 @@ function fireBurst(id) {
 }
 
 function finishSession() {
-  clearTimeout(qz.timer);
+  clearTimeout(qz.timer); clearTimeout(tp.timer);
   const mins = Math.max(1, Math.round((Date.now() - stats.startedAt) / 60000));
-  const quiz = sessionMode === 'quiz';
   const well = stats.direct >= stats.total * 0.6;
-  $('done-sub').textContent = t(quiz ? (well ? 'quizGood' : 'quizOk')
-                                     : (well ? 'doneGood' : 'doneOk'));
+  const praise = { review: ['doneOk', 'doneGood'], quiz: ['quizOk', 'quizGood'],
+                   type: ['typeOk', 'typeGood'] }[sessionMode];
+  $('done-sub').textContent = t(praise[well ? 1 : 0]);
   // the middle figure counts unaided recalls after step one and right answers
-  // after step two — not the same thing, so not the same word
-  $('d-direct-lbl').textContent = t(quiz ? 'dCorrect' : 'dDirect');
+  // after the other two — not the same thing, so not the same word
+  $('d-direct-lbl').textContent = t(sessionMode === 'review' ? 'dDirect' : 'dCorrect');
   haptic('notify', 'success');
   go('done');
   $('d-total').textContent = '0';
@@ -1268,7 +1278,7 @@ function finishSession() {
 }
 
 function quitSession() {
-  clearTimeout(qz.timer);
+  clearTimeout(qz.timer); clearTimeout(tp.timer);
   if (stats.total > 0) finishSession();
   else go('home');
 }
@@ -1333,19 +1343,22 @@ function shuffled(arr) {
   return out;
 }
 
-/* What the quiz is willing to ask about. Unlike the review it is not gated on
-   anything being due — testing yourself on a word you met yesterday is the
-   whole point — so once the due ones are served it carries on through the rest
-   of the deck in a different order every time. Words never seen at all come
-   last: they belong to step one, and answering one here would be a guess. */
-function quizQueue() {
+/* What steps two and three are willing to ask about. Unlike the review they
+   are not gated on anything being due — testing yourself on a word you met
+   yesterday is the whole point — so once the due ones are served they carry
+   on through the rest of the deck in a different order every time. */
+function metQueue(tail) {
   const now = Date.now();
   const seen = db.cards.filter(c => !isNew(c));
   const due = seen.filter(c => c.due <= now)
     .sort((a, b) => ((b.mark || 0) - (a.mark || 0)) || (a.due - b.due));
-  const rest = shuffled(seen.filter(c => c.due > now));
-  return due.concat(rest, shuffled(newCards())).slice(0, SESSION_MAX);
+  return due.concat(shuffled(seen.filter(c => c.due > now)), tail || []);
 }
+
+/* Words never seen at all come last: they belong to step one, and answering
+   one here would be a guess — but three options make even a guess survivable,
+   so the quiz will serve them rather than send the learner away empty. */
+function quizQueue() { return metQueue(shuffled(newCards())).slice(0, SESSION_MAX); }
 
 /* dir 0 — the Korean word is shown and the meaning is the answer
    dir 1 — the meaning is shown and the Korean word is the answer
@@ -1526,6 +1539,317 @@ document.addEventListener('keydown', e => {
   if (e.target.matches('input,textarea')) return;
   const n = Number(e.key);
   if (n >= 1 && n <= QUIZ_OPTS) { e.preventDefault(); answerQuiz(n - 1); }
+});
+
+/* ══════════════════════════════════════════════
+   HANGUL — composing jamo into syllables
+   A Korean keyboard does not send letters, it sends *parts*. ㅎ ㅏ ㄱ arrive
+   one at a time and have to be folded into the single character 학, and the
+   fold is not obvious: the consonant after a vowel might be that syllable's
+   final, or it might be the next syllable's initial, and which one it turns
+   out to be is only settled by what arrives after it. 학 + ㅛ is 하 + 교, not
+   학 + ㅛ — the ㄱ jumps ship the moment a vowel needs an initial.
+
+   Syllable = 0xAC00 + (initial × 21 + medial) × 28 + final.
+   ══════════════════════════════════════════════ */
+const JAMO_L = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+const JAMO_V = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+const JAMO_T = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+
+/* the pairs that fuse: ㅗ then ㅏ is not two vowels, it is ㅘ */
+const V_PAIR = {'ㅗㅏ':'ㅘ','ㅗㅐ':'ㅙ','ㅗㅣ':'ㅚ','ㅜㅓ':'ㅝ','ㅜㅔ':'ㅞ','ㅜㅣ':'ㅟ','ㅡㅣ':'ㅢ'};
+const T_PAIR = {'ㄱㅅ':'ㄳ','ㄴㅈ':'ㄵ','ㄴㅎ':'ㄶ','ㄹㄱ':'ㄺ','ㄹㅁ':'ㄻ','ㄹㅂ':'ㄼ','ㄹㅅ':'ㄽ',
+                'ㄹㅌ':'ㄾ','ㄹㅍ':'ㄿ','ㄹㅎ':'ㅀ','ㅂㅅ':'ㅄ'};
+/* and the same pairs read backwards, for taking one apart on backspace */
+const V_SPLIT = {}, T_SPLIT = {};
+Object.keys(V_PAIR).forEach(k => { V_SPLIT[V_PAIR[k]] = [k.charAt(0), k.charAt(1)]; });
+Object.keys(T_PAIR).forEach(k => { T_SPLIT[T_PAIR[k]] = [k.charAt(0), k.charAt(1)]; });
+
+const SYL_BASE = 0xAC00, SYL_COUNT = 11172;
+
+/* txt is everything already settled; l/v/t is the one syllable still open */
+let hg = { txt: '', l: -1, v: -1, t: 0 };
+
+function hgPiece() {
+  if (hg.l >= 0 && hg.v >= 0) {
+    return String.fromCharCode(SYL_BASE + (hg.l * 21 + hg.v) * 28 + hg.t);
+  }
+  if (hg.l >= 0) return JAMO_L[hg.l];
+  if (hg.v >= 0) return JAMO_V[hg.v];
+  return '';
+}
+const hgText = () => hg.txt + hgPiece();
+function hgClear() { hg = { txt: '', l: -1, v: -1, t: 0 }; }
+function hgSettle() { hg.txt += hgPiece(); hg.l = -1; hg.v = -1; hg.t = 0; }
+
+function hgPush(ch) {
+  const vi = JAMO_V.indexOf(ch);
+
+  if (vi >= 0) {
+    /* A vowel needs an initial, and if the open syllable is holding a final
+       consonant, that consonant is the initial it needs — 학 + ㅛ → 하교. A
+       compound final splits and only its second half leaves. */
+    if (hg.l >= 0 && hg.v >= 0 && hg.t > 0) {
+      const split = T_SPLIT[JAMO_T[hg.t]];
+      const moved = split ? split[1] : JAMO_T[hg.t];
+      hg.t = split ? JAMO_T.indexOf(split[0]) : 0;
+      hgSettle();
+      hg.l = JAMO_L.indexOf(moved); hg.v = vi;
+      return;
+    }
+    if (hg.v >= 0) {                       // two vowels in a row: fuse or break
+      const fused = V_PAIR[JAMO_V[hg.v] + ch];
+      if (fused) { hg.v = JAMO_V.indexOf(fused); return; }
+      hgSettle(); hg.v = vi;
+      return;
+    }
+    hg.v = vi;                             // completes an open initial, or stands alone
+    return;
+  }
+
+  const li = JAMO_L.indexOf(ch), ti = JAMO_T.indexOf(ch);
+
+  if (hg.l >= 0 && hg.v >= 0) {
+    if (hg.t === 0) {
+      if (ti > 0) { hg.t = ti; return; }   // provisionally this syllable's final
+    } else {
+      const fused = T_PAIR[JAMO_T[hg.t] + ch];
+      if (fused) { hg.t = JAMO_T.indexOf(fused); return; }
+    }
+  }
+
+  hgSettle();
+  if (li >= 0) hg.l = li;
+  else hg.txt += ch;                       // a jamo with no initial form of its own
+}
+
+function hgBack() {
+  if (hg.t > 0) {
+    const split = T_SPLIT[JAMO_T[hg.t]];
+    hg.t = split ? JAMO_T.indexOf(split[0]) : 0;
+    return;
+  }
+  if (hg.v >= 0) {
+    const split = V_SPLIT[JAMO_V[hg.v]];
+    hg.v = split ? JAMO_V.indexOf(split[0]) : -1;
+    return;
+  }
+  if (hg.l >= 0) { hg.l = -1; return; }
+
+  if (!hg.txt) return;
+  /* Nothing open, so reopen the last settled character and take one piece off
+     it — deleting 학 should leave 하, the way every Korean keyboard behaves. */
+  const arr = Array.from(hg.txt);
+  const last = arr.pop();
+  hg.txt = arr.join('');
+  const code = last.charCodeAt(0) - SYL_BASE;
+  if (code >= 0 && code < SYL_COUNT) {
+    hg.l = Math.floor(code / 588);
+    hg.v = Math.floor((code % 588) / 28);
+    hg.t = code % 28;
+    hgBack();
+  }
+}
+
+/* ══════════════════════════════════════════════
+   TYPING — step three
+   Recognising a word from three options and producing it from nothing are
+   different skills, and only the second one is what writing Korean asks of
+   you. This shows the meaning and nothing else.
+
+   The keyboard is the app's own. Telling an Uzbek learner to install a
+   Korean IME before they can use a third of the app is a wall at the exact
+   moment they are ready for the hardest step, so the layout is drawn here —
+   the standard 2-set arrangement, so what it teaches transfers.
+   ══════════════════════════════════════════════ */
+const KB_ROWS = [
+  ['ㅂ','ㅈ','ㄷ','ㄱ','ㅅ','ㅛ','ㅕ','ㅑ','ㅐ','ㅔ'],
+  ['ㅁ','ㄴ','ㅇ','ㄹ','ㅎ','ㅗ','ㅓ','ㅏ','ㅣ'],
+  ['ㅋ','ㅌ','ㅊ','ㅍ','ㅠ','ㅜ','ㅡ']
+];
+const KB_SHIFT = {'ㅂ':'ㅃ','ㅈ':'ㅉ','ㄷ':'ㄸ','ㄱ':'ㄲ','ㅅ':'ㅆ','ㅐ':'ㅒ','ㅔ':'ㅖ'};
+/* a physical keyboard, for desktop — the same 2-set mapping Korean uses */
+const KB_QWERTY = {
+  q:'ㅂ', w:'ㅈ', e:'ㄷ', r:'ㄱ', t:'ㅅ', y:'ㅛ', u:'ㅕ', i:'ㅑ', o:'ㅐ', p:'ㅔ',
+  a:'ㅁ', s:'ㄴ', d:'ㅇ', f:'ㄹ', g:'ㅎ', h:'ㅗ', j:'ㅓ', k:'ㅏ', l:'ㅣ',
+  z:'ㅋ', x:'ㅌ', c:'ㅊ', v:'ㅍ', b:'ㅠ', n:'ㅜ', m:'ㅡ',
+  Q:'ㅃ', W:'ㅉ', E:'ㄸ', R:'ㄲ', T:'ㅆ', O:'ㅒ', P:'ㅖ'
+};
+
+let tp = { queue: [], idx: 0, now: null, locked: false, timer: 0, shift: false };
+
+/* Spacing is not part of spelling a single word, and a syllable typed as
+   separate jamo is the same syllable — NFC settles that before comparing. */
+const koNorm = s => {
+  const raw = String(s == null ? '' : s);
+  let out = raw;
+  try { out = raw.normalize('NFC'); } catch (e) {/* ancient engine */}
+  return out.replace(/\s+/g, '');
+};
+
+function buildKeyboard() {
+  const shiftIco = '<svg viewBox="0 0 24 24" class="ico" aria-hidden="true">' +
+    '<path d="M12 4 4.5 12H9v6h6v-6h4.5z"/></svg>';
+  const backIco = '<svg viewBox="0 0 24 24" class="ico" aria-hidden="true">' +
+    '<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="m11 9.5 5 5m0-5-5 5"/></svg>';
+
+  $('kb').innerHTML = KB_ROWS.map((row, r) => {
+    const keys = row.map(ch =>
+      '<button type="button" class="kb-key" data-kb="' + ch + '" lang="ko">' + ch + '</button>').join('');
+    if (r !== 2) return '<div class="kb-row' + (r === 1 ? ' kb-row-mid' : '') + '">' + keys + '</div>';
+    return '<div class="kb-row">' +
+      '<button type="button" class="kb-key kb-mod" data-kb="shift" data-i18n-aria="kbShift">' + shiftIco + '</button>' +
+      keys +
+      '<button type="button" class="kb-key kb-mod" data-kb="back" data-i18n-aria="kbBack">' + backIco + '</button>' +
+      '</div>';
+  }).join('');
+}
+
+function paintShift() {
+  $('kb').classList.toggle('shifted', tp.shift);
+  document.querySelectorAll('#kb .kb-key').forEach(b => {
+    const base = b.dataset.kb;
+    if (base === 'shift') { b.setAttribute('aria-pressed', String(tp.shift)); return; }
+    if (base === 'back') return;
+    b.textContent = (tp.shift && KB_SHIFT[base]) ? KB_SHIFT[base] : base;
+  });
+}
+
+function paintTypeField() {
+  const v = hgText();
+  $('tp-val').textContent = v;
+  $('tp-field').classList.toggle('empty', !v);
+  $('tp-check').disabled = tp.locked || !koNorm(v);
+}
+
+/* a word never met cannot be spelled from memory, so step three asks only
+   about words that have been through a session at least once */
+function typeQueue() {
+  return metQueue().filter(c => String(c.korean || '').trim()).slice(0, SESSION_MAX);
+}
+
+function startTyping() {
+  const q = typeQueue();
+  if (!q.length) { toast(t('tNothing')); return; }
+  clearTimeout(tp.timer);
+  tp.queue = q; tp.idx = 0; tp.now = null; tp.locked = false; tp.shift = false;
+  sessionMode = 'type';
+  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  paintShift();
+  go('type');
+  showType();
+}
+
+function showType() {
+  clearTimeout(tp.timer);
+  const c = tp.queue[tp.idx];
+  if (!c) return finishSession();
+  tp.now = c;
+  tp.locked = false;
+  hgClear();
+
+  const word = String(c.translation || '');
+  const w = $('tp-word');
+  w.textContent = word;
+  w.classList.toggle('long', Array.from(word).length > 15);
+
+  $('tp-field').classList.remove('right', 'wrong');
+  const truth = $('tp-truth');
+  truth.textContent = '';
+  truth.classList.remove('in');
+  $('tp-skip').disabled = false;
+  if (tp.shift) { tp.shift = false; paintShift(); }
+  paintTypeField();
+
+  $('tp-count').textContent = (tp.idx + 1) + '/' + tp.queue.length;
+  const pct = tp.idx / tp.queue.length * 100;
+  $('tp-fill').style.width = pct + '%';
+  $('tp-fill').parentElement.setAttribute('aria-valuenow', Math.round(pct));
+
+  restart($('tp-ask'), 'qz-in');
+}
+
+function checkType(gaveUp) {
+  const c = tp.now;
+  if (tp.locked || !c) return;
+  const typed = hgText();
+  if (!gaveUp && !koNorm(typed)) { restart($('tp-field'), 'nudge'); return; }
+
+  tp.locked = true;
+  const right = !gaveUp && koNorm(typed) === koNorm(c.korean);
+
+  $('tp-field').classList.add(right ? 'right' : 'wrong');
+  $('tp-check').disabled = true;
+  $('tp-skip').disabled = true;
+  haptic('notify', right ? 'success' : 'error');
+  applyGrade(c, right ? 'direct' : 'fail');
+  touchStreak();
+  stats.total++;
+  if (right) stats.direct++;
+
+  const truth = $('tp-truth');
+  if (right) {
+    truth.textContent = c.romanization || '';
+  } else {
+    /* Marking the characters that went wrong is the whole lesson — "not 학교"
+       teaches nothing, "the second syllable is 교, not 꾜" teaches the word. */
+    const want = Array.from(koNorm(c.korean));
+    const got = Array.from(koNorm(typed));
+    const marked = want.map((ch, i) =>
+      got[i] === ch ? esc(ch) : '<u>' + esc(ch) + '</u>').join('');
+    truth.innerHTML =
+      (koNorm(typed) ? '<s lang="ko">' + esc(typed) + '</s> ' : '') +
+      '<b lang="ko">' + marked + '</b>' +
+      (c.romanization ? ' <i>' + esc(c.romanization) + '</i>' : '');
+  }
+  restart(truth, 'in');
+
+  // a word that could not be spelled comes back before the session is over
+  if (!right && tp.queue.length < SESSION_MAX + 6) tp.queue.push(c);
+
+  tp.timer = setTimeout(() => { tp.idx++; showType(); },
+    reduceMotion ? 400 : (right ? 900 : 2600));
+}
+
+/* ───────────── typing events ───────────── */
+buildKeyboard();
+
+$('btn-type').addEventListener('click', startTyping);
+$('tp-quit').addEventListener('click', quitSession);
+$('tp-timer').addEventListener('click', () => openSheet('pom-sheet'));
+$('tp-check').addEventListener('click', () => checkType(false));
+$('tp-skip').addEventListener('click', () => checkType(true));
+
+$('kb').addEventListener('click', e => {
+  const b = e.target.closest('[data-kb]');
+  if (!b || tp.locked) return;
+  const k = b.dataset.kb;
+  haptic('select');
+  if (k === 'shift') { tp.shift = !tp.shift; paintShift(); return; }
+  if (k === 'back') { hgBack(); paintTypeField(); return; }
+  hgPush((tp.shift && KB_SHIFT[k]) ? KB_SHIFT[k] : k);
+  if (tp.shift) { tp.shift = false; paintShift(); }
+  paintTypeField();
+});
+/* the press must not carry focus off the field or scroll the stage */
+$('kb').addEventListener('pointerdown', e => {
+  if (e.target.closest('[data-kb]')) e.preventDefault();
+});
+
+/* a physical keyboard types the same 2-set layout */
+document.addEventListener('keydown', e => {
+  if (current !== 'type') return;
+  if (e.target.matches('input,textarea')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Enter') { e.preventDefault(); checkType(false); return; }
+  if (tp.locked) return;
+  if (e.key === 'Backspace') { e.preventDefault(); hgBack(); paintTypeField(); return; }
+  const jamo = KB_QWERTY[e.key] ||
+    (JAMO_V.indexOf(e.key) >= 0 || JAMO_L.indexOf(e.key) >= 0 ? e.key : null);
+  if (!jamo) return;
+  e.preventDefault();
+  hgPush(jamo);
+  paintTypeField();
 });
 
 /* ═══════════════ DAILY STREAK ═══════════════ */
@@ -3085,7 +3409,7 @@ if (tg) {
       .forEach(ev => { try { tg.onEvent(ev, syncViewport); } catch (e) {} });
     if (tg.BackButton) {
       tg.BackButton.onClick(() => {
-        if (current === 'review' || current === 'quiz') quitSession();
+        if (current === 'review' || current === 'quiz' || current === 'type') quitSession();
         else if (current === 'done') go('home');
         else if (current === 'import') go('add');
         else if (editingId) { resetForm(); go('deck'); }

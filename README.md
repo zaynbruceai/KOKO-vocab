@@ -148,6 +148,57 @@ word when the word is the answer would give it away.
 Needs three words in the deck before it can build a question. Below that the action
 is disabled and says so.
 
+## Step three — typing it out
+
+Recognising a word among three options and producing it from nothing are
+different skills, and only the second is what writing Korean asks of you. Step
+three shows the meaning and nothing else. You type the Hangul.
+
+```
+      school
+  WRITE IT IN KOREAN
+  ┌──────────────────┐
+  │       학교        │
+  └──────────────────┘
+  ㅂ ㅈ ㄷ ㄱ ㅅ ㅛ ㅕ ㅑ ㅐ ㅔ
+   ㅁ ㄴ ㅇ ㄹ ㅎ ㅗ ㅓ ㅏ ㅣ
+  ⇧ ㅋ ㅌ ㅊ ㅍ ㅠ ㅜ ㅡ ⌫
+```
+
+**The keyboard is ours.** Telling an Uzbek learner to install a Korean IME
+before they can use a third of the app is a wall at the exact moment they are
+ready for the hardest step. The layout is the standard 2-set (두벌식)
+arrangement, so the muscle memory it builds is the one a real Korean keyboard
+will want later. A physical keyboard types the same mapping (`g k r` → 학).
+
+**Composing is the hard part.** A Korean keyboard does not send letters, it
+sends *parts*, and folding them into syllables is not mechanical:
+
+| Typed | Gives | Why |
+|---|---|---|
+| `ㅎ ㅏ ㄱ` | 학 | initial, medial, final |
+| `ㅎ ㅏ ㄱ ㅛ` | 하교 | the ㄱ jumps — a vowel needs an initial |
+| `ㅎ ㅏ ㄱ ㄱ ㅛ` | 학교 | how 학교 is really typed |
+| `ㄱ ㅗ ㅏ` | 과 | ㅗ + ㅏ fuse into ㅘ |
+| `ㄷ ㅏ ㄹ ㄱ` | 닭 | ㄹ + ㄱ fuse into the final ㄺ |
+| `ㄷ ㅏ ㄹ ㄱ ㅣ` | 달기 | only half of a compound final jumps |
+| `학` ⌫ | 하 | backspace decomposes, it does not delete |
+
+Syllable = `0xAC00 + (initial × 21 + medial) × 28 + final`. The composer lives in
+`hgPush()` / `hgBack()` and is covered by 25 sequence tests.
+
+**Marking is exact**, once spacing is dropped and the text is NFC-normalised —
+so a syllable typed as loose jamo still counts, and `학 교` counts. One wrong
+character is a miss: in Korean a changed letter is a different word.
+
+**A miss underlines the characters that went wrong.** "Not 학교" teaches
+nothing; `문 물 mul` — their attempt struck through, the truth with 물 underlined
+— teaches the word. The question holds for 2.6s so it can be read.
+
+**It asks only about words already met**, because a word you have never seen
+cannot be spelled from memory. *I don't know* reveals the answer and counts as
+a miss, so nobody is ever stuck.
+
 ## The three boxes
 
 The course's shoebox system, as a view rather than a second state machine:
@@ -945,3 +996,4 @@ Both steps go through it, so there is one scheduler and not two.
 
 Cards: `Space` flip · `1` failed · `2` direct
 Quiz: `1` `2` `3` pick that answer — the same numbers printed on the buttons
+Typing: the 2-set mapping (`g k r` → 학) · `Backspace` decompose · `Enter` check

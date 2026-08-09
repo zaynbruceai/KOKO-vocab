@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=1e63c1a6">
+<link rel="stylesheet" href="styles.css?v=3a7c8013">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -73,6 +73,15 @@
         <span class="cta-sub" id="quiz-sub"></span>
       </span>
       <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M4 7h8M4 12h8M4 17h5"/><path d="m14.5 16.5 2 2 4-4"/></svg>
+    </button>
+
+    <button class="cta cta-alt" id="btn-type">
+      <span class="cta-step" aria-hidden="true">3</span>
+      <span class="cta-txt">
+        <span class="cta-main" data-i18n="typeCta">O'zim yozaman</span>
+        <span class="cta-sub" id="type-sub"></span>
+      </span>
+      <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M4 6h16v10H4z"/><path d="M7.5 9.5h.01M11 9.5h.01M14.5 9.5h.01M8 12.8h8"/></svg>
     </button>
   </section>
 
@@ -481,6 +490,46 @@
     </div>
   </section>
 
+  <!-- ══════════════════ TYPING — step three ══════════════════ -->
+  <section class="screen screen-full" id="screen-type" hidden>
+    <div class="rv-top">
+      <button class="icon-btn" id="tp-quit" data-i18n-aria="quitAria">
+        <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <button class="rv-timer tnum" id="tp-timer" hidden>25:00</button>
+      <div class="rv-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <i id="tp-fill"></i>
+      </div>
+      <span class="rv-count tnum" id="tp-count">0/0</span>
+    </div>
+
+    <div class="tp-stage">
+      <div class="tp-ask" id="tp-ask">
+        <p class="qz-prompt" data-i18n="typeAsk">Koreyscha yozing</p>
+        <p class="tp-word" id="tp-word"></p>
+      </div>
+
+      <div class="tp-foot">
+        <div class="tp-field empty" id="tp-field" role="textbox" aria-readonly="true"
+             data-i18n-aria="typeFieldAria">
+          <span class="tp-val" lang="ko" id="tp-val"></span>
+          <span class="tp-caret" aria-hidden="true"></span>
+        </div>
+
+        <p class="qz-truth tp-truth" id="tp-truth" role="status" aria-live="polite"></p>
+
+        <!-- the standard 2-set (두벌식) layout, so the muscle memory it builds
+             is the one a real Korean keyboard will want later -->
+        <div class="kb" id="kb" role="group" data-i18n-aria="kbAria"></div>
+
+        <div class="tp-acts">
+          <button type="button" class="btn btn-ghost" id="tp-skip" data-i18n="typeSkip">Bilmayman</button>
+          <button type="button" class="btn btn-primary btn-wide" id="tp-check" data-i18n="typeCheck">Tekshirish</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ══════════════════ DONE ══════════════════ -->
   <section class="screen screen-full center" id="screen-done" hidden>
     <div class="done-mark">
@@ -588,7 +637,7 @@
 <!-- filled only while printing -->
 <div id="print-sheet" aria-hidden="true"></div>
 
-<script src="i18n.js?v=e7519006"></script>
-<script src="app.js?v=78da5d8a"></script>
+<script src="i18n.js?v=5e332f85"></script>
+<script src="app.js?v=2b30c777"></script>
 </body>
 </html>
