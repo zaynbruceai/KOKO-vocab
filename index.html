@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=f801c93f">
+<link rel="stylesheet" href="styles.css?v=6484f52e">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
@@ -58,25 +58,44 @@
     </div>
 
     <!-- one word each: the step number says which rung, the colour says how
-         hard, and the count says how much is waiting. Nothing else earns room. -->
+         hard, and the object on the right says what the step actually is.
+         Nothing else earns room. -->
     <button class="cta cta-1" id="btn-start">
       <span class="cta-step" aria-hidden="true">1</span>
       <span class="cta-main" data-i18n="ctaMain">Kartalar</span>
-      <span class="cta-meta tnum" id="cta-sub"></span>
+      <span class="cta-meta" id="cta-sub"></span>
+      <!-- a real object in the button's own space, not a picture of one: three
+           cards stacked in depth, turning on the spot -->
+      <span class="cta-3d" id="ico-1" aria-hidden="true">
+        <span class="d3 d3-cards"><i></i><i></i><i></i></span>
+      </span>
       <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
 
     <button class="cta cta-2" id="btn-quiz">
       <span class="cta-step" aria-hidden="true">2</span>
       <span class="cta-main" data-i18n="quizCta">Test</span>
-      <span class="cta-meta tnum" id="quiz-sub"></span>
+      <span class="cta-meta" id="quiz-sub"></span>
+      <!-- a tile with a question on one side and the answer on the other -->
+      <span class="cta-3d" id="ico-2" aria-hidden="true">
+        <span class="d3 d3-flip">
+          <i class="f-front">?</i>
+          <i class="f-back">
+            <svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg>
+          </i>
+        </span>
+      </span>
       <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
 
     <button class="cta cta-3" id="btn-type">
       <span class="cta-step" aria-hidden="true">3</span>
       <span class="cta-main" data-i18n="typeCta">Yozish</span>
-      <span class="cta-meta tnum" id="type-sub"></span>
+      <span class="cta-meta" id="type-sub"></span>
+      <!-- a keycap with a jamo on it, pressing down into its own skirt -->
+      <span class="cta-3d" id="ico-3" aria-hidden="true">
+        <span class="d3 d3-key"><i class="k-skirt"></i><i class="k-top" lang="ko">ㄱ</i></span>
+      </span>
       <svg viewBox="0 0 24 24" class="ico cta-ico" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
     </button>
   </section>
@@ -646,6 +665,6 @@
 <div id="print-sheet" aria-hidden="true"></div>
 
 <script src="i18n.js?v=85970bd8"></script>
-<script src="app.js?v=933ace76"></script>
+<script src="app.js?v=d75f5c1f"></script>
 </body>
 </html>

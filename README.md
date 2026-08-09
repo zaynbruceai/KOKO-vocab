@@ -109,14 +109,30 @@ is the plumbing — an API key, an audio cache, storage — not the bill.
 ## The three steps, on the home screen
 
 ```
- 1  Cards                20  →      orange    #F97316
- 2  Quiz                 20  →      burnt     #C2410C
- 3  Writing              20  →      deep      #7C2D12
+ 1  Cards            🂠  →      orange    #F97316
+ 2  Quiz             ?  →      burnt     #C2410C
+ 3  Writing          ㄱ  →      deep      #7C2D12
 ```
 
-One word each. The step number says which rung, the colour says how hard, the
-count says how much is waiting — and the stat row above has already said how the
-deck stands, so nothing here repeats it.
+One word each. The step number says which rung, the colour says how hard, and
+the object on the right says what the step actually is.
+
+**The objects are objects, not pictures of objects.** Each is built from two or
+three plain elements in a `preserve-3d` box under real `perspective`, so the
+depth between the layers is depth the browser computes rather than shading
+somebody drew: a stack of cards that turns on the spot, a tile with the question
+on one face and a tick on the other, a keycap that presses down into its own
+skirt. They are white, because the ground is already the colour and a second
+one here would be a third thing to read.
+
+They move on the sheen's rhythm — a beat, then a long rest — staggered to the
+same 180ms cascade, so the row settles into one slow pulse rather than three
+loops fighting each other. Under `prefers-reduced-motion` all of it holds still.
+
+**The sheen runs on all three**, and fades as the ground darkens: a white wash
+lifts a dark surface far harder than a light one, so at a flat `.17` the sweep on
+step three reads about twice as strong as on step one. At `.17 / .13 / .09` all
+three land within 1 L\* of each other.
 
 **One hue at three depths, not three colours.** Three unrelated hues would say
 "three unrelated places". The same hue getting darker says "the same thing,

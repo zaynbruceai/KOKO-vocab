@@ -483,14 +483,13 @@ function renderHome() {
   countTo($('streak-n'), alive ? (db.streak || 0) : 0);
   $('btn-streak').classList.toggle('lit', alive && (db.streak || 0) > 0);
 
-  /* A step shows a bare count, or — when it cannot be taken yet — the one
-     short thing standing in the way. Never both, and never a sentence: the
-     stat row above has already said how the deck stands. */
+  /* A step carries its object, or — when it cannot be taken yet — the one
+     short thing standing in the way, in the same slot. Never both, and never
+     a sentence: the stat row above has already said how the deck stands.
+     (The object itself is hidden by :disabled, in CSS.) */
   const step = (btn, meta, n, blocked) => {
     $(btn).disabled = !n;
-    const el = $(meta);
-    el.textContent = n ? n : t(blocked);
-    el.classList.toggle('word', !n);
+    $(meta).textContent = n ? '' : t(blocked);
   };
 
   const n = Math.min(due + Math.min(fresh, NEW_PER_SESSION), SESSION_MAX);
