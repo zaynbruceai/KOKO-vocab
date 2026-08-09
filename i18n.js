@@ -36,6 +36,7 @@ uz: {
   typeAsk:'Koreyscha yozing', typeCheck:'Tekshirish', typeSkip:'Bilmayman',
   typeFieldAria:'Yozilgan so‘z', kbAria:'Koreyscha klaviatura',
   kbShift:'Katta harf', kbBack:'O‘chirish',
+  kbUseOwn:'O‘z klaviaturam', kbUseApp:'Ilova klaviaturasi',
   typeGood:'O‘zingiz yozdingiz — eng qiyini shu edi!',
   typeOk:'Yozish eng qiyini. Har xato — bir qadam.',
 
@@ -158,6 +159,7 @@ en: {
   typeAsk:'Write it in Korean', typeCheck:'Check', typeSkip:'I don’t know',
   typeFieldAria:'What you have written', kbAria:'Korean keyboard',
   kbShift:'Shift', kbBack:'Delete',
+  kbUseOwn:'My own keyboard', kbUseApp:'App keyboard',
   typeGood:'You wrote them yourself — that is the hard one!',
   typeOk:'Writing is the hardest step. Every miss is a step.',
 
@@ -280,6 +282,7 @@ ru: {
   typeAsk:'Напишите по-корейски', typeCheck:'Проверить', typeSkip:'Не знаю',
   typeFieldAria:'Написанное слово', kbAria:'Корейская клавиатура',
   kbShift:'Shift', kbBack:'Стереть',
+  kbUseOwn:'Своя клавиатура', kbUseApp:'Клавиатура приложения',
   typeGood:'Вы написали сами — это самое трудное!',
   typeOk:'Письмо — самый трудный шаг. Каждая ошибка — шаг вперёд.',
 
@@ -402,6 +405,7 @@ ko: {
   typeAsk:'한국어로 쓰세요', typeCheck:'확인', typeSkip:'모르겠어요',
   typeFieldAria:'입력한 단어', kbAria:'한국어 자판',
   kbShift:'shift', kbBack:'지우기',
+  kbUseOwn:'내 자판 쓰기', kbUseApp:'앱 자판 쓰기',
   typeGood:'직접 쓰셨네요 — 가장 어려운 단계입니다!',
   typeOk:'쓰기가 가장 어렵습니다. 틀릴 때마다 한 걸음입니다.',
 

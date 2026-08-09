@@ -165,11 +165,27 @@ three shows the meaning and nothing else. You type the Hangul.
   ⇧ ㅋ ㅌ ㅊ ㅍ ㅠ ㅜ ㅡ ⌫
 ```
 
-**The keyboard is ours.** Telling an Uzbek learner to install a Korean IME
-before they can use a third of the app is a wall at the exact moment they are
-ready for the hardest step. The layout is the standard 2-set (두벌식)
+**The keyboard is ours, by default.** Telling an Uzbek learner to install a
+Korean IME before they can use a third of the app is a wall at the exact moment
+they are ready for the hardest step. The layout is the standard 2-set (두벌식)
 arrangement, so the muscle memory it builds is the one a real Korean keyboard
 will want later. A physical keyboard types the same mapping (`g k r` → 학).
+
+**Anyone who already has a Korean keyboard can use it.** A globe chip above the
+keys switches to a plain input and the phone's own IME — the same convention
+real keyboards use for the same job. The switch is a stored preference, not a
+session toggle, and a half-typed word crosses over intact in both directions:
+going back to the app keyboard hands the composer the text it already has, so
+typing simply continues from there. Their IME has already done the composing,
+so in that mode the field takes whatever it is given.
+
+That mode has one hazard worth naming. A soft keyboard does not shrink the
+page, it covers it, and the height Telegram reports is deliberately the
+*stable* one — the height with no keyboard open. Left alone, the Check button
+sits behind the keys. `--kb-inset` is measured off `visualViewport` and given
+back, so the buttons come to rest above the keyboard; `Enter`/Done grades the
+answer regardless, which is the guarantee that does not depend on any of that
+arithmetic being right on a given phone.
 
 **Composing is the hard part.** A Korean keyboard does not send letters, it
 sends *parts*, and folding them into syllables is not mechanical:

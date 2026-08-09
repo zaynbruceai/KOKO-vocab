@@ -29,10 +29,14 @@ function haptic(kind, style) {
    above the page — so honouring env() again reserves that space twice, which
    is the empty band at the top. Both are answered by asking the host instead,
    and both fall back to the CSS values when there is no host to ask. */
+let baseVH = 0;         // the viewport with no on-screen keyboard in the way
+
 function syncViewport() {
   const r = document.documentElement.style;
   const h = tg && tg.viewportStableHeight;
   r.setProperty('--vh', h ? h + 'px' : '100dvh');
+  baseVH = h || window.innerHeight || 0;
+  syncKeyboardInset();
   if (!inTelegram) return;
   // 8.0+ reports these. On older clients the objects are missing entirely and
   // the CSS env() values stand — those clients never draw over the page, so
@@ -43,6 +47,28 @@ function syncViewport() {
   const bottom = ((safe && safe.bottom) || 0) + ((content && content.bottom) || 0);
   r.setProperty('--safe-top', top + 'px');
   r.setProperty('--safe-bottom', bottom + 'px');
+}
+
+/* ---------- room left once the phone's keyboard is up ----------
+   A soft keyboard does not shrink the page, it covers it — and the height
+   Telegram reports is deliberately the *stable* one, which is the height
+   with no keyboard open. So a full-height screen keeps its full height and
+   its bottom half goes behind the keys, taking the Check button with it.
+   The visual viewport is the only thing that knows what is still visible.
+
+   The threshold is there because the visual viewport also moves by a few
+   pixels for address bars and rubber-banding, and none of that is a keyboard. */
+function syncKeyboardInset() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const base = baseVH || window.innerHeight || vv.height;
+  const covered = base - (vv.height + (vv.offsetTop || 0));
+  document.documentElement.style.setProperty(
+    '--kb-inset', covered > 90 ? Math.round(covered) + 'px' : '0px');
+}
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncKeyboardInset);
+  window.visualViewport.addEventListener('scroll', syncKeyboardInset);
 }
 
 /* ───────────── constants ───────────── */
@@ -92,6 +118,7 @@ const DEFAULTS = {
   del: [],               // tombstones, so a delete does not come back
   streak: 0, lastDay: '',
   pomCount: 0, focusMin: 25, restMin: 5,
+  kbNative: false,       // step three: type on the phone's own keyboard instead
   name: '', emoji: ''
 };
 let db = Object.assign({}, DEFAULTS);
@@ -1715,9 +1742,50 @@ function paintShift() {
   });
 }
 
+/* Which keyboard is in play is a preference, not a session setting — someone
+   who owns a Korean keyboard owns it tomorrow too, so the choice is stored. */
+function tpNative() { return !!db.kbNative; }
+const tpValue = () => tpNative() ? $('tp-input').value : hgText();
+
+function paintKbMode() {
+  const native = tpNative();
+  $('kb').hidden = native;
+  $('tp-input').hidden = !native;
+  $('tp-val').hidden = native;
+  $('tp-field').classList.toggle('native', native);
+  // the label names where you are going, not where you are
+  $('tp-kbswitch-txt').textContent = t(native ? 'kbUseApp' : 'kbUseOwn');
+  $('tp-kbswitch').setAttribute('aria-pressed', String(native));
+}
+
+function setKbMode(native) {
+  if (tpNative() === !!native) return;
+  const carry = tpValue();                 // whatever is half-typed comes along
+  db.kbNative = !!native;
+  saveNow();
+  if (native) {
+    $('tp-input').value = carry;
+  } else {
+    hgClear();
+    hg.txt = carry;                        // settled text; nothing left composing
+  }
+  paintKbMode();
+  paintTypeField();
+  if (native && !tp.locked) focusNative();
+}
+
+/* The keyboard should be up and waiting, not one tap away — but only when the
+   typing screen is actually the one on screen. */
+function focusNative() {
+  if (!tpNative() || current !== 'type') return;
+  const el = $('tp-input');
+  try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+  try { const n = el.value.length; el.setSelectionRange(n, n); } catch (e) {}
+}
+
 function paintTypeField() {
-  const v = hgText();
-  $('tp-val').textContent = v;
+  const v = tpValue();
+  if (!tpNative()) $('tp-val').textContent = v;
   $('tp-field').classList.toggle('empty', !v);
   $('tp-check').disabled = tp.locked || !koNorm(v);
 }
@@ -1736,6 +1804,7 @@ function startTyping() {
   sessionMode = 'type';
   stats = { total: 0, direct: 0, startedAt: Date.now() };
   paintShift();
+  paintKbMode();
   go('type');
   showType();
 }
@@ -1747,6 +1816,8 @@ function showType() {
   tp.now = c;
   tp.locked = false;
   hgClear();
+  $('tp-input').value = '';
+  $('tp-input').readOnly = false;
 
   const word = String(c.translation || '');
   const w = $('tp-word');
@@ -1767,18 +1838,20 @@ function showType() {
   $('tp-fill').parentElement.setAttribute('aria-valuenow', Math.round(pct));
 
   restart($('tp-ask'), 'qz-in');
+  focusNative();
 }
 
 function checkType(gaveUp) {
   const c = tp.now;
   if (tp.locked || !c) return;
-  const typed = hgText();
+  const typed = tpValue();
   if (!gaveUp && !koNorm(typed)) { restart($('tp-field'), 'nudge'); return; }
 
   tp.locked = true;
   const right = !gaveUp && koNorm(typed) === koNorm(c.korean);
 
   $('tp-field').classList.add(right ? 'right' : 'wrong');
+  $('tp-input').readOnly = true;      // the verdict is in; nothing more to type
   $('tp-check').disabled = true;
   $('tp-skip').disabled = true;
   haptic('notify', right ? 'success' : 'error');
@@ -1836,10 +1909,23 @@ $('kb').addEventListener('pointerdown', e => {
   if (e.target.closest('[data-kb]')) e.preventDefault();
 });
 
+$('tp-kbswitch').addEventListener('click', () => {
+  haptic('select');
+  setKbMode(!tpNative());
+});
+
+/* the device's own keyboard writes straight into the field; its IME has
+   already done the composing, so there is nothing here to fold together */
+$('tp-input').addEventListener('input', paintTypeField);
+$('tp-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); checkType(false); }
+});
+
 /* a physical keyboard types the same 2-set layout */
 document.addEventListener('keydown', e => {
   if (current !== 'type') return;
   if (e.target.matches('input,textarea')) return;
+  if (tpNative()) return;             // their keyboard, their layout
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Enter') { e.preventDefault(); checkType(false); return; }
   if (tp.locked) return;
@@ -3319,6 +3405,7 @@ function applyLang(code) {
   $('lang-now').textContent = I.NAMES[lang];
   buildLangList();
   pomRender();
+  paintKbMode();          // its label is a sentence, not a static string
   renderHome();
   if (current === 'deck') renderDeck();
   if (current === 'board') renderBoard();

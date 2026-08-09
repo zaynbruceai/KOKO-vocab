@@ -194,9 +194,14 @@ body.session #app{padding-bottom:calc(var(--safe-bottom) + var(--sp-4))}
    the card taking whatever is left once the bar and the buttons are served. */
 body.reviewing{
   position:fixed;left:0;right:0;top:0;
-  height:var(--vh,100dvh);
+  /* --kb-inset is whatever the phone's own keyboard is covering, and it is 0
+     unless one is actually up. Giving that height back means the buttons come
+     to rest above the keys instead of behind them. */
+  height:calc(var(--vh,100dvh) - var(--kb-inset,0px));
   overflow:hidden;
+  transition:height var(--d-fast) ease;
 }
+@media (prefers-reduced-motion:reduce){body.reviewing{transition:none}}
 body.reviewing #app{
   height:100%;display:flex;flex-direction:column;
   padding-top:calc(var(--safe-top) + var(--sp-3));
@@ -914,32 +919,46 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 .tp-word.long{font-size:clamp(22px,6.5vw,30px);letter-spacing:-.02em;line-height:1.3}
 
-.tp-foot{display:grid;gap:var(--sp-3)}
+.tp-foot{display:grid;gap:var(--sp-2)}
 
 /* ---------- what has been typed so far ---------- */
 .tp-field{
   min-height:64px;padding:var(--sp-2) var(--sp-4);
   display:flex;align-items:center;justify-content:center;gap:2px;
-  border-radius:var(--r-btn);background:var(--surface);
+  border-radius:var(--r-btn);background:var(--surface);color:var(--text);
   border:2px solid color-mix(in srgb,var(--text) 26%,transparent);
   box-shadow:var(--shadow-1);
-  transition:border-color var(--d-fast) ease,background var(--d-fast) ease;
+  transition:border-color var(--d-fast) ease,background var(--d-fast) ease,
+             color var(--d-fast) ease;
 }
-.tp-val{
+.tp-val,.tp-native{
   font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   font-size:clamp(26px,8vw,34px);font-weight:700;letter-spacing:-.01em;line-height:1.2;
-  overflow-wrap:anywhere;   /* Hangul has no spaces to break at */
+  color:inherit;             /* so the verdict colours both of them at once */
 }
+.tp-val{overflow-wrap:anywhere}   /* Hangul has no spaces to break at */
+/* the device's own field: the same box, with the browser's caret in it */
+.tp-native{
+  width:100%;min-width:0;text-align:center;
+  border:0;background:none;outline:none;padding:0;
+  -webkit-appearance:none;appearance:none;
+}
+/* the app's caret belongs to the app's keyboard */
+.tp-field.native .tp-caret{display:none}
 /* a caret, so an empty field reads as waiting for you rather than as broken */
 .tp-caret{
   width:2.5px;height:30px;flex:none;border-radius:2px;background:var(--accent);
   animation:blink 1.06s steps(1,end) infinite;
 }
 @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
-.tp-field.right{border-color:var(--yes);background:color-mix(in srgb,var(--yes) 12%,var(--surface))}
-.tp-field.right .tp-val{color:var(--yes)}
-.tp-field.wrong{border-color:var(--no);background:color-mix(in srgb,var(--no) 10%,var(--surface))}
-.tp-field.wrong .tp-val{color:var(--no)}
+.tp-field.right{
+  border-color:var(--yes);color:var(--yes);
+  background:color-mix(in srgb,var(--yes) 12%,var(--surface));
+}
+.tp-field.wrong{
+  border-color:var(--no);color:var(--no);
+  background:color-mix(in srgb,var(--no) 10%,var(--surface));
+}
 .tp-field.right .tp-caret,.tp-field.wrong .tp-caret{display:none}
 /* pressing Check on an empty field: say so by moving, not by scolding */
 .tp-field.nudge{animation:shake 420ms var(--ease-out) both}
@@ -953,6 +972,23 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   border-bottom:2px solid var(--no);padding-bottom:1px;
 }
 .tp-truth i{font-style:normal;color:var(--faint)}
+
+/* ---------- which keyboard ----------
+   Real keyboards put a globe key on themselves for this, and that is the
+   convention worth borrowing — except the app's keyboard is not on screen in
+   the other mode, so the switch sits just above it and stays put either way. */
+.tp-kbline{display:flex;justify-content:center}
+.tp-kbswitch{
+  display:inline-flex;align-items:center;gap:6px;
+  min-height:30px;padding:0 12px;border-radius:99px;
+  background:var(--surface-2);color:var(--dim);
+  border:1px solid color-mix(in srgb,var(--text) 13%,transparent);
+  font-size:12.5px;font-weight:600;letter-spacing:-.01em;
+  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast) ease,
+             color var(--d-fast) ease;
+}
+.tp-kbswitch .ico{width:15px;height:15px;stroke-width:1.7;color:var(--faint)}
+.tp-kbswitch:active{transform:scale(.94);background:var(--surface-3);color:var(--text)}
 
 /* ---------- the keyboard ---------- */
 .kb{
@@ -992,14 +1028,15 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    question above it. The keys give up height first — they are still the same
    size under a fingertip, and the question needs to stay readable. */
 @media (max-height:700px){
-  .kb-key{height:40px;font-size:17px}
-  .tp-field{min-height:54px}
-  .tp-val{font-size:26px}
+  .kb-key{height:38px;font-size:17px}
+  .tp-field{min-height:52px}
+  .tp-val,.tp-native{font-size:26px}
   .tp-caret{height:24px}
   .tp-word{font-size:clamp(24px,7vw,32px)}
+  .tp-kbswitch{min-height:26px;font-size:11.5px}
 }
 @media (max-height:600px){
-  .kb-key{height:34px;font-size:16px}
+  .kb-key{height:32px;font-size:16px}
   .kb,.kb-row{gap:4px}
 }
 
