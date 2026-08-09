@@ -49,6 +49,7 @@ function syncViewport() {
 const DAY = 86400000;
 const SESSION_MAX = 20;      // «20 ta so'z» — Obraz topish usulidagi kabi
 const NEW_PER_SESSION = 8;
+const QUIZ_OPTS = 3;         // answers offered per question — one right, two wrong
 const FAIL_WARN = 3;         // consecutive misses that earn a !
 const FAIL_HARD = 4;         // ...and a !!, which moves it to the problem box
 const KEY = 'koko.v1';
@@ -365,7 +366,7 @@ function commitStyle(el, then) {
 }
 
 /* ───────────── router ───────────── */
-const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import', 'review', 'done'];
+const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import', 'review', 'quiz', 'done'];
 let current = 'home';
 
 function go(name) {
@@ -378,12 +379,14 @@ function go(name) {
   current = name;
   SCREENS.forEach(s => { $('screen-' + s).hidden = (s !== name); });
 
-  const inSession = (name === 'review' || name === 'done');
+  const inSession = (name === 'review' || name === 'quiz' || name === 'done');
   $('nav').classList.toggle('hidden', inSession);
   document.body.classList.toggle('session', inSession);
   // reviewing is the one screen that owns the viewport outright: it must not
-  // scroll, or the page slides about under a finger that is carrying a card
-  document.body.classList.toggle('reviewing', name === 'review');
+  // scroll, or the page slides about under a finger that is carrying a card.
+  // The quiz takes the same treatment — its answers are pinned to the bottom
+  // of the screen, and a page that scrolls under them moves the target.
+  document.body.classList.toggle('reviewing', name === 'review' || name === 'quiz');
   document.querySelectorAll('.nav-i').forEach(b =>
     b.classList.toggle('is-on', b.dataset.goto === navName));
   movePill(navName);
@@ -455,6 +458,15 @@ function renderHome() {
   $('cta-sub').textContent = n === 0
     ? (total === 0 ? t('ctaEmpty') : t('ctaDone'))
     : t('ctaToday', { n: n });
+
+  /* Step two is not gated on anything being due — checking yourself on words
+     you have already seen is the point of it. What it does need is enough of
+     a deck to build wrong answers out of. */
+  const qn = quizQueue().length;
+  const canQuiz = qn > 0 && total >= QUIZ_OPTS;
+  $('btn-quiz').disabled = !canQuiz;
+  $('quiz-sub').textContent = canQuiz ? t('quizSub', { n: qn })
+    : (total === 0 ? t('ctaEmpty') : t('quizNeed', { n: QUIZ_OPTS }));
 }
 
 /* ───────────── deck ───────────── */
@@ -677,6 +689,9 @@ $('f-scene').addEventListener('input', markTog);
    ══════════════════════════════════════════════ */
 let queue = [], idx = 0, flipped = false, busy = false, flipGuard = 0;
 let stats = { total: 0, direct: 0, startedAt: 0 };
+/* the two steps share the done screen and the stats behind it, and they never
+   run at once — this is which of them the numbers belong to */
+let sessionMode = 'review';
 
 const cardInner = $('card-inner');
 const cardTilt = $('card-tilt');
@@ -688,6 +703,7 @@ function startSession() {
   queue = buildQueue();
   if (!queue.length) { toast(t('tNothing')); return; }
   idx = 0;
+  sessionMode = 'review';
   stats = { total: 0, direct: 0, startedAt: Date.now() };
   go('review');
   showCard(true);
@@ -790,8 +806,8 @@ function findKoVoice() {
   voicesRead = true;
   koVoice = list.find(v => /^ko(-|_|$)/i.test(v.lang || '')) ||
             list.find(v => /korean|\ud55c\uad6d/i.test(v.name || '')) || null;
-  const btn = $('say-front');
-  if (btn) btn.classList.toggle('mute', !koVoice);
+  // the card's speaker and the quiz's are the same button in two places
+  document.querySelectorAll('.say').forEach(b => b.classList.toggle('mute', !koVoice));
 }
 if (canSpeak()) {
   findKoVoice();
@@ -1230,9 +1246,15 @@ function fireBurst(id) {
 }
 
 function finishSession() {
+  clearTimeout(qz.timer);
   const mins = Math.max(1, Math.round((Date.now() - stats.startedAt) / 60000));
-  $('done-sub').textContent = stats.direct >= stats.total * 0.6
-    ? t('doneGood') : t('doneOk');
+  const quiz = sessionMode === 'quiz';
+  const well = stats.direct >= stats.total * 0.6;
+  $('done-sub').textContent = t(quiz ? (well ? 'quizGood' : 'quizOk')
+                                     : (well ? 'doneGood' : 'doneOk'));
+  // the middle figure counts unaided recalls after step one and right answers
+  // after step two — not the same thing, so not the same word
+  $('d-direct-lbl').textContent = t(quiz ? 'dCorrect' : 'dDirect');
   haptic('notify', 'success');
   go('done');
   $('d-total').textContent = '0';
@@ -1246,6 +1268,7 @@ function finishSession() {
 }
 
 function quitSession() {
+  clearTimeout(qz.timer);
   if (stats.total > 0) finishSession();
   else go('home');
 }
@@ -1287,6 +1310,222 @@ document.addEventListener('click', e => {
   if (b.dataset.goto === 'add' && editingId) resetForm();
   haptic('select');
   go(b.dataset.goto);
+});
+
+/* ══════════════════════════════════════════════
+   QUIZ — step two
+   Step one asks you to grade yourself, and a learner who has just read the
+   answer is a generous judge. This asks a question with a wrong answer in it,
+   so the app does the judging. Same SRS, same session furniture: a right
+   answer is graded exactly like an unaided recall, a wrong one exactly like
+   a miss, and a missed word comes back before the session ends.
+   ══════════════════════════════════════════════ */
+let qz = { queue: [], idx: 0, flip: 0, now: null, locked: false, timer: 0 };
+
+const qNorm = s => String(s == null ? '' : s).trim().toLowerCase();
+
+function shuffled(arr) {
+  const out = arr.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = out[i]; out[i] = out[j]; out[j] = tmp;
+  }
+  return out;
+}
+
+/* What the quiz is willing to ask about. Unlike the review it is not gated on
+   anything being due — testing yourself on a word you met yesterday is the
+   whole point — so once the due ones are served it carries on through the rest
+   of the deck in a different order every time. Words never seen at all come
+   last: they belong to step one, and answering one here would be a guess. */
+function quizQueue() {
+  const now = Date.now();
+  const seen = db.cards.filter(c => !isNew(c));
+  const due = seen.filter(c => c.due <= now)
+    .sort((a, b) => ((b.mark || 0) - (a.mark || 0)) || (a.due - b.due));
+  const rest = shuffled(seen.filter(c => c.due > now));
+  return due.concat(rest, shuffled(newCards())).slice(0, SESSION_MAX);
+}
+
+/* dir 0 — the Korean word is shown and the meaning is the answer
+   dir 1 — the meaning is shown and the Korean word is the answer
+   The wrong answers are other words from the same deck, which is what makes
+   the question worth asking: they are all plausible, and telling them apart
+   is the thing being learned. Returns null when the deck cannot furnish even
+   one wrong answer for this word. */
+function buildQuestion(card, dir) {
+  const key = dir ? 'korean' : 'translation';
+  const shown = dir ? 'translation' : 'korean';
+  const right = String(card[key] || '').trim();
+  if (!right) return null;
+  const asked = qNorm(card[shown]);
+
+  // a Set, not an object used as a map: a word translated "constructor" would
+  // hit Object.prototype and be silently dropped from every question's options
+  const taken = new Set([qNorm(right)]);
+  const pool = [];
+  for (let i = 0; i < db.cards.length; i++) {
+    const c = db.cards[i];
+    if (c.id === card.id) continue;
+    /* Another card answering this very question cannot be one of the wrong
+       answers. Two cards both meaning "flower" would otherwise put two
+       defensible Korean words on screen and mark one of them wrong. */
+    if (qNorm(c[shown]) === asked) continue;
+    const v = String(c[key] || '').trim();
+    if (!v) continue;
+    const k = qNorm(v);
+    // a deck with two words for "water" must not offer "water" twice, and must
+    // never offer the right answer as one of the wrong ones
+    if (taken.has(k)) continue;
+    taken.add(k);
+    pool.push(v);
+  }
+  if (!pool.length) return null;
+
+  const opts = shuffled(pool).slice(0, QUIZ_OPTS - 1)
+    .map(text => ({ text: text, right: false }));
+  opts.push({ text: right, right: true });
+  return { card: card, dir: dir, opts: shuffled(opts) };
+}
+
+function startQuiz() {
+  const q = quizQueue();
+  if (!q.length) { toast(t('tNothing')); return; }
+  if (db.cards.length < QUIZ_OPTS) { toast(t('quizNeed', { n: QUIZ_OPTS })); return; }
+  clearTimeout(qz.timer);
+  qz.queue = q; qz.idx = 0; qz.now = null; qz.locked = false;
+  // which direction question one runs in; they alternate from there
+  qz.flip = Math.random() < 0.5 ? 1 : 0;
+  sessionMode = 'quiz';
+  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  go('quiz');
+  showQuestion();
+}
+
+function showQuestion() {
+  clearTimeout(qz.timer);
+  const card = qz.queue[qz.idx];
+  if (!card) return finishSession();
+
+  /* Strict alternation rather than a coin toss per question. A fair coin
+     produces runs of four and five, and a run of five identical questions
+     reads as the mixing being broken rather than as randomness. */
+  const want = (qz.idx + qz.flip) % 2;
+  const q = buildQuestion(card, want) || buildQuestion(card, want ? 0 : 1);
+  if (!q) { qz.idx++; return showQuestion(); }   // nothing askable about this one
+  qz.now = q;
+  qz.locked = false;
+
+  const c = q.card;
+  const askKo = q.dir === 0;
+
+  $('qz-prompt').textContent = t(askKo ? 'quizAskMean' : 'quizAskWord');
+  const w = $('qz-word');
+  const asked = String((askKo ? c.korean : c.translation) || '');
+  w.textContent = asked;
+  w.classList.toggle('ko', askKo);
+  /* “school” and “a state secondary school” cannot share a type size. Hangul
+     carries far more meaning per character, so its threshold is lower. */
+  w.classList.toggle('long', Array.from(asked).length > (askKo ? 7 : 15));
+  if (askKo) w.setAttribute('lang', 'ko'); else w.removeAttribute('lang');
+
+  const rom = $('qz-rom');
+  rom.textContent = askKo ? (c.romanization || '') : '';
+  rom.hidden = !rom.textContent;
+
+  // hearing the word when the word itself is the answer would give it away
+  const say = $('qz-say');
+  say.hidden = !askKo;
+  say.classList.remove('on');
+  try {
+    if (canSpeak() && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+      window.speechSynthesis.cancel();
+    }
+  } catch (e) {}
+
+  const opts = $('qz-opts');
+  opts.classList.toggle('ko', !askKo);
+  opts.innerHTML = q.opts.map((o, i) =>
+    '<button type="button" class="qz-opt" data-i="' + i + '">' +
+      '<span class="qz-key tnum">' + (i + 1) + '</span>' +
+      '<span class="qz-lbl"' + (askKo ? '' : ' lang="ko"') + '>' + esc(o.text) + '</span>' +
+      '<svg viewBox="0 0 24 24" class="ico qz-mark qz-tick" aria-hidden="true">' +
+        '<path d="m5 13 4 4L19 7"/></svg>' +
+      '<svg viewBox="0 0 24 24" class="ico qz-mark qz-cross" aria-hidden="true">' +
+        '<path d="M8 8l8 8M16 8l-8 8"/></svg>' +
+    '</button>').join('');
+
+  const truth = $('qz-truth');
+  truth.textContent = '';
+  truth.classList.remove('in');
+
+  $('qz-count').textContent = (qz.idx + 1) + '/' + qz.queue.length;
+  const pct = qz.idx / qz.queue.length * 100;
+  $('qz-fill').style.width = pct + '%';
+  $('qz-fill').parentElement.setAttribute('aria-valuenow', Math.round(pct));
+
+  restart($('qz-ask'), 'qz-in');
+}
+
+function answerQuiz(i) {
+  const q = qz.now;
+  if (qz.locked || !q || !q.opts[i]) return;
+  qz.locked = true;
+
+  const right = !!q.opts[i].right;
+  const c = q.card;
+
+  document.querySelectorAll('#qz-opts .qz-opt').forEach((b, n) => {
+    b.disabled = true;
+    if (n === i) b.classList.add(right ? 'right' : 'wrong');
+    // a miss is shown what it should have been, not just that it was wrong
+    else if (!right && q.opts[n].right) b.classList.add('right');
+    else b.classList.add('spent');
+  });
+
+  haptic('notify', right ? 'success' : 'error');
+  applyGrade(c, right ? 'direct' : 'fail');
+  touchStreak();
+  stats.total++;
+  if (right) stats.direct++;
+
+  /* The miss is where the learning is, so the whole word is spelled out —
+     both sides and the pronunciation — and it is given time to be read. */
+  const truth = $('qz-truth');
+  if (right) truth.textContent = q.dir === 1 ? (c.romanization || '') : '';
+  else truth.innerHTML = '<b lang="ko">' + esc(c.korean) + '</b>' +
+    (c.romanization ? ' · ' + esc(c.romanization) : '') + ' — ' + esc(c.translation);
+  restart(truth, 'in');
+
+  // a word that was missed comes back before the session is over
+  if (!right && qz.queue.length < SESSION_MAX + 6) qz.queue.push(c);
+
+  qz.timer = setTimeout(() => { qz.idx++; showQuestion(); },
+    reduceMotion ? 350 : (right ? 760 : 1900));
+}
+
+/* ───────────── quiz events ───────────── */
+$('btn-quiz').addEventListener('click', startQuiz);
+$('qz-quit').addEventListener('click', quitSession);
+$('qz-timer').addEventListener('click', () => openSheet('pom-sheet'));
+
+$('qz-opts').addEventListener('click', e => {
+  const b = e.target.closest('.qz-opt');
+  if (b) answerQuiz(Number(b.dataset.i));
+});
+
+$('qz-say').addEventListener('click', e => {
+  e.stopPropagation();
+  const q = qz.now;
+  sayKorean(q ? q.card.korean : '', $('qz-say'));
+});
+
+/* 1 / 2 / 3 pick an answer, the same numbers printed on the buttons */
+document.addEventListener('keydown', e => {
+  if (current !== 'quiz') return;
+  if (e.target.matches('input,textarea')) return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= QUIZ_OPTS) { e.preventDefault(); answerQuiz(n - 1); }
 });
 
 /* ═══════════════ DAILY STREAK ═══════════════ */
@@ -1359,10 +1598,13 @@ function pomRender() {
     : (ms > 0 && ms < total ? t('pomResume') : t('pomStart'));
   $('pom-count').textContent = db.pomCount ? db.pomCount + ' × ' + t('pomFocus') : '';
 
-  const mini = $('timer-mini'), rv = $('rv-timer');
+  const mini = $('timer-mini');
   mini.hidden = !pom.running; mini.textContent = txt;
-  rv.hidden = !pom.running;   rv.textContent = txt;
-  rv.classList.toggle('rest', pom.phase === 'rest');
+  // both sessions carry the same chip in the same place in their top bar
+  document.querySelectorAll('.rv-timer').forEach(rv => {
+    rv.hidden = !pom.running; rv.textContent = txt;
+    rv.classList.toggle('rest', pom.phase === 'rest');
+  });
   $('btn-timer').classList.toggle('running', pom.running);
 }
 
@@ -2843,7 +3085,7 @@ if (tg) {
       .forEach(ev => { try { tg.onEvent(ev, syncViewport); } catch (e) {} });
     if (tg.BackButton) {
       tg.BackButton.onClick(() => {
-        if (current === 'review') quitSession();
+        if (current === 'review' || current === 'quiz') quitSession();
         else if (current === 'done') go('home');
         else if (current === 'import') go('add');
         else if (editingId) { resetForm(); go('deck'); }

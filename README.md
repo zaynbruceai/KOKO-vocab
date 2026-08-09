@@ -106,6 +106,48 @@ words average ~3 characters and each unique word is synthesised once, so 10,000 
 is about **$0.12** on Google Cloud Standard voices, or **$0.48** on Neural2. The cost
 is the plumbing — an API key, an audio cache, storage — not the bill.
 
+## Step two — the quiz
+
+The card asks you to grade yourself, and a learner who has just read the answer is
+a generous judge. The home screen offers a second, numbered action underneath it:
+a multiple-choice question with a wrong answer in it, so the app does the judging.
+
+```
+학교
+hakkyo
+What does this mean?
+  1  odam     2  maktab  ✓   3  gul
+```
+
+**Both directions.** Questions alternate strictly between Korean → meaning and
+meaning → Korean. A fair coin produces runs of four and five identical questions,
+and a run of five reads as the mixing being broken rather than as randomness.
+
+**The wrong answers come from your own deck.** That is what makes the question
+worth asking — every option is a word you are actually learning, so telling them
+apart is the thing being trained. They are deduplicated by text, so a deck with two
+words for *water* never offers *water* twice and never offers the right answer as
+one of the wrong ones.
+
+**It grades the same SRS.** A right answer is `direct`, a wrong one is `fail` —
+identical to swiping the card. A miss therefore resets the interval, costs 0.2
+ease, counts toward the `!` marks, and comes back inside the same session. Recognising
+from three options is easier than free recall, so mastery does move faster here than
+it does through the cards; that is a deliberate choice, not an oversight.
+
+**What it asks about.** Unlike the review it is not gated on anything being due —
+testing yourself on a word you met yesterday is the point. Due cards come first,
+then the rest of the deck in a different order every session, then words never seen
+at all, which belong to step one. Capped at `SESSION_MAX` like everything else.
+
+**On a miss** the whole word is spelled out — Hangul, pronunciation, meaning — and
+the question holds for 1.9s instead of 0.76s, because the miss is where the learning
+is. The speaker button only appears in the Korean → meaning direction; hearing the
+word when the word is the answer would give it away.
+
+Needs three words in the deck before it can build a question. Below that the action
+is disabled and says so.
+
 ## The three boxes
 
 The course's shoebox system, as a view rather than a second state machine:
@@ -893,10 +935,13 @@ In `app.js`:
 ```js
 const SESSION_MAX     = 20;   // words per session (matches the Image Finding drill)
 const NEW_PER_SESSION = 8;    // new cards introduced per session
+const QUIZ_OPTS       = 3;    // answers per quiz question — one right, two wrong
 ```
 
 Interval maths lives in `applyGrade()` — a simplified SM-2 with an extra stage axis.
+Both steps go through it, so there is one scheduler and not two.
 
 ## Keyboard (desktop testing)
 
-`Space` flip · `1` failed · `2` via image · `3` direct
+Cards: `Space` flip · `1` failed · `2` direct
+Quiz: `1` `2` `3` pick that answer — the same numbers printed on the buttons

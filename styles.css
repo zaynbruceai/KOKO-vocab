@@ -302,6 +302,25 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .cta-ico{width:24px;height:24px;stroke-width:2.1;transition:transform var(--d-snap) var(--sp-snap)}
 .cta:active .cta-ico{transform:translateX(5px)}
 
+/* The two home actions are steps in an order, so they are numbered rather than
+   merely stacked. Only the first carries the brand ground: two filled buttons
+   would read as a choice between equals, and the quiz is what comes after. */
+.cta-step{
+  display:grid;place-items:center;flex:none;
+  width:26px;height:26px;border-radius:9px;
+  font-size:13px;font-weight:800;line-height:1;
+  background:rgba(255,255,255,.24);color:inherit;
+}
+.cta-alt{
+  background:var(--surface);color:var(--text);
+  box-shadow:var(--glow),var(--shadow-1);
+  animation-delay:225ms;
+}
+.cta-alt::after{display:none}          /* the sheen belongs to the primary action */
+.cta-alt .cta-step{background:var(--surface-3);color:var(--dim)}
+.cta-alt .cta-sub{color:var(--dim);opacity:1}
+.cta-alt .cta-ico{color:var(--faint)}
+
 .sec-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:var(--sp-3)}
 
 /* ---------- search ---------- */
@@ -722,6 +741,129 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 @keyframes ring{from{opacity:.9;transform:scale(.86)}to{opacity:0;transform:scale(1.12)}}
 
+/* ══════════════════════════════════════════════
+   QUIZ — step two
+   The card asks you to be honest about whether you knew it. This asks a
+   question you can actually get wrong, so the answer is the app's to judge
+   rather than yours. It borrows the review bar wholesale — same session,
+   same furniture — and everything below it is its own.
+   ══════════════════════════════════════════════ */
+.qz-stage{
+  flex:1;min-height:0;
+  display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-4);
+  padding:var(--sp-2) 0;
+  /* a long translation on a short phone has somewhere to go */
+  overflow-y:auto;
+}
+.qz-ask{
+  flex:1;min-height:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:var(--sp-2);text-align:center;
+  padding:var(--sp-4) var(--sp-2);
+}
+/* on the class rather than the element, so each question can restart it */
+.qz-ask.qz-in{animation:riseIn var(--d-soft) var(--sp-soft) both}
+.qz-prompt{
+  font-size:12.5px;font-weight:700;color:var(--faint);
+  letter-spacing:.06em;text-transform:uppercase;
+  margin-bottom:var(--sp-2);
+}
+.qz-word{
+  font-size:clamp(34px,10vw,50px);font-weight:700;
+  letter-spacing:-.03em;line-height:1.15;
+  /* break-word, not anywhere: a two-word translation must split at its space
+     before it splits a word down the middle. Both still break a long Hangul
+     run, which has no spaces to break at in the first place. */
+  overflow-wrap:break-word;max-width:100%;
+}
+/* a phrase rather than a word — step the size down so it stays two lines */
+.qz-word.long{font-size:clamp(24px,7vw,33px);letter-spacing:-.02em;line-height:1.25}
+/* Hangul wants the Korean face and a little more room than Latin at the same
+   size — the same treatment the card gives it, one step down */
+.qz-word.ko{
+  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  font-size:clamp(44px,14vw,64px);letter-spacing:-.02em;
+}
+.qz-word.ko.long{font-size:clamp(30px,9vw,42px);line-height:1.2}
+.qz-rom{font-size:14px;color:var(--faint);letter-spacing:.04em}
+.qz-say{margin-top:var(--sp-2)}
+
+.qz-foot{display:grid;gap:var(--sp-3);padding-bottom:var(--sp-2)}
+.qz-opts{display:grid;gap:var(--sp-2)}
+.qz-opt{
+  position:relative;
+  display:flex;align-items:center;gap:var(--sp-3);width:100%;
+  min-height:62px;padding:var(--sp-3) var(--sp-4);
+  border-radius:var(--r-btn);text-align:left;
+  background:var(--surface);box-shadow:var(--glow),var(--shadow-1);
+  color:var(--text);font-size:16.5px;font-weight:600;letter-spacing:-.01em;
+  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast) ease,
+             box-shadow var(--d-fast) ease,opacity var(--d-fast) ease;
+  animation:riseIn var(--d-soft) var(--sp-soft) both;
+}
+.qz-opt:nth-child(2){animation-delay:55ms}
+.qz-opt:nth-child(3){animation-delay:110ms}
+.qz-opt:active{transform:scale(.978);background:var(--surface-2)}
+.qz-key{
+  display:grid;place-items:center;flex:none;
+  width:28px;height:28px;border-radius:9px;
+  background:var(--surface-3);color:var(--faint);
+  font-size:13px;font-weight:800;line-height:1;
+  transition:background var(--d-fast) ease,color var(--d-fast) ease;
+}
+.qz-lbl{flex:1;min-width:0;overflow-wrap:break-word}
+/* the Korean options are words, not labels — give them the face too */
+.qz-opts.ko .qz-lbl{
+  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  font-size:21px;font-weight:700;
+}
+/* the tick / cross that lands on an answered option — both are in the button
+   from the start and neither is shown until there is a verdict to carry */
+.qz-mark{width:22px;height:22px;flex:none;display:none;stroke-width:2.4}
+.qz-opt.right .qz-tick,.qz-opt.wrong .qz-cross{
+  display:block;animation:pop var(--d-pop) var(--sp-pop) both;
+}
+.qz-opt.right{
+  background:color-mix(in srgb,var(--yes) 14%,var(--surface));
+  box-shadow:0 0 0 2px var(--yes),var(--shadow-1);
+  color:var(--yes);
+}
+.qz-opt.right .qz-key{background:color-mix(in srgb,var(--yes) 26%,transparent);color:var(--yes)}
+.qz-opt.wrong{
+  background:color-mix(in srgb,var(--no) 12%,var(--surface));
+  box-shadow:0 0 0 2px var(--no),var(--shadow-1);
+  color:var(--no);
+  animation:shake 420ms var(--ease-out) both;
+}
+.qz-opt.wrong .qz-key{background:color-mix(in srgb,var(--no) 26%,transparent);color:var(--no)}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  18%{transform:translateX(-7px)} 38%{transform:translateX(6px)}
+  58%{transform:translateX(-4px)} 78%{transform:translateX(2px)}
+}
+/* the ones that were never in play step back so the verdict is the only thing
+   with any weight left on the screen */
+.qz-opt.spent{opacity:.42;box-shadow:var(--glow)}
+.qz-opt:disabled{cursor:default}
+.qz-opt:disabled:active{transform:none}
+
+/* Held open whether or not there is anything in it: letting it collapse
+   between questions would walk the answer buttons up and down the screen. */
+.qz-truth{
+  min-height:20px;text-align:center;
+  font-size:14px;color:var(--dim);line-height:1.45;
+  overflow-wrap:break-word;
+}
+.qz-truth b{
+  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  font-weight:700;color:var(--text);
+}
+.qz-truth.in{animation:riseIn var(--d-soft) var(--sp-soft) both}
+
+@media (prefers-reduced-motion:reduce){
+  .qz-opt.wrong{animation:none}
+}
+
 /* ---------- done ---------- */
 .burst{position:absolute;width:1px;height:1px;top:50%;left:50%;pointer-events:none;z-index:-1}
 .burst i{
@@ -852,7 +994,7 @@ html[lang="ko"] body{
 }
 html[lang="ko"] .stat-lbl,html[lang="ko"] .nav-i,html[lang="ko"] .g{letter-spacing:0}
 html[lang="ko"] .sec-title,html[lang="ko"] .tog-head,html[lang="ko"] .mnem-toggle,
-html[lang="ko"] .sheet-title{text-transform:none;letter-spacing:.02em}
+html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;letter-spacing:.02em}
 
 /* ---------- streak + timer chips ---------- */
 .streak-pill{
