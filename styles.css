@@ -75,18 +75,18 @@ html[data-theme="dark"]{
   --glow:0 0 0 1px rgba(255,255,255,.1);
   --sheen:rgba(255,255,255,.13);
   /* The one hue in the app. Overridden at runtime with the accent the user
-     picked in Telegram; this green is the fallback and the floor. */
-  --brand:#6BD337;
+     picked in Telegram; this orange is the fallback and the floor. */
+  --brand:#FB8B3D;
   /* The same hue, two rungs down, for steps two and three. Not decoration:
      depth is the only axis that says "harder" without a label, and it happens
-     to buy back the contrast the white type costs on the lime. */
-  --brand-2:#35985A;
-  --brand-3:#1D7048;
-  /* white, by request. Note what it costs: 1.9:1 against the lime, where the
-     dark ink it replaced measured 8.1:1. See the note over --gold. */
+     to buy back the contrast the white type costs on the lightest rung. */
+  --brand-2:#CF5A1E;
+  --brand-3:#8E3B15;
+  /* white, by request. Note what it costs: 2.4:1 against the lightest rung,
+     where dark ink would measure around 8:1. See the note over --gold. */
   --on-brand:#FFFFFF;
-  /* Standing and streak, not correctness. Green already means "you got that
-     one right"; spending it on rank as well makes two unrelated things look
+  /* Standing and streak, not correctness. Green means "you got that one
+     right"; spending it on rank as well makes two unrelated things look
      like one. Used as a surface, never as type — at 1.8:1 on white it would
      be invisible, which is why --fire below is a deepened version of the same
      hue rather than this value.
@@ -106,7 +106,7 @@ html[data-theme="dark"]{
   /* a white block on black is already maximum emphasis; a glow under it only
      adds fuzz, and a black shadow on black is invisible — so: nothing */
   /* --step-ink resolves at the element that uses this, so each step throws a
-     glow in its own green; anything else falls back to the brand */
+     glow in its own rung; anything else falls back to the brand */
   --lift:0 12px 34px -16px color-mix(in srgb,var(--step-ink,var(--brand)) 75%,transparent);
   --lift-gold:0 12px 34px -16px color-mix(in srgb,var(--gold) 75%,transparent);
 }
@@ -132,12 +132,12 @@ html[data-theme="light"]{
   --shadow-3:0 26px 60px rgba(0,0,0,.18);
   --glow:0 0 0 1px rgba(0,0,0,.1);
   --sheen:rgba(0,0,0,.045);   /* on white paper the highlight reads as shading */
-  /* the same lime, one step down: this theme paints it on white as well as
-     under it, and the swatch value sits at 1.9:1 against paper */
-  --brand:#64C533;
+  /* the same orange, one step down: this theme paints it on white as well as
+     under it, and the swatch value sits at 2.8:1 against paper */
+  --brand:#F97316;
   /* deeper on paper than on black — the ground under them is brighter here */
-  --brand-2:#2F8049;
-  --brand-3:#17563A;
+  --brand-2:#C2410C;
+  --brand-3:#7C2D12;
   --on-brand:#FFFFFF;
   /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
@@ -290,13 +290,13 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 /* ---------- the three steps ----------
    One ladder, three rungs, so one hue at three depths rather than three
    colours. Three unrelated hues would say "three unrelated places"; the same
-   green getting darker says "the same thing, harder" without a word of
+   hue getting darker says "the same thing, harder" without a word of
    explanation — and it adds no new colour to an app whose rule is that every
    colour means exactly one thing.
 
-   The depth pays for itself twice: white on the lime measures 1.9:1, and the
-   two deeper greens land near 5:1 and 8:1, so the steps that carry the most
-   text are the ones you can actually read. */
+   The depth pays for itself twice: white on the lightest rung measures 2.8:1,
+   and the two deeper ones land near 5:1 and 9:1, so the steps that carry the
+   most text are the ones you can actually read. */
 .cta{
   --step-ink:var(--brand);
   position:relative;overflow:hidden;
@@ -1379,12 +1379,12 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 }
 
 /* ---------- leaderboard ---------- */
-/* The one card in the app that is not brand-green. --brand is swapped for gold
-   locally, so everything inside that already asks for it — the gradient here,
-   the avatar tile below — follows without being told twice. The shadow is the
-   exception and has to be named: a custom property that references another is
-   resolved where it is declared, so --lift had already baked in the green from
-   :root long before it reached this element. */
+/* The one card in the app that is not brand-coloured. --brand is swapped for
+   gold locally, so everything inside that already asks for it — the gradient
+   here, the avatar tile below — follows without being told twice. The shadow is
+   the exception and has to be named: a custom property that references another
+   is resolved where it is declared, so --lift had already baked in the brand
+   from :root long before it reached this element. */
 .you-card{
   --brand:var(--gold);
   --on-brand:var(--on-gold);

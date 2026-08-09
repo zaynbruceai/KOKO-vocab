@@ -109,9 +109,9 @@ is the plumbing — an API key, an audio cache, storage — not the bill.
 ## The three steps, on the home screen
 
 ```
- 1  Cards                20  →      lime      #64C533
- 2  Quiz                 20  →      green     #2F8049
- 3  Writing              20  →      deep      #17563A
+ 1  Cards                20  →      orange    #F97316
+ 2  Quiz                 20  →      burnt     #C2410C
+ 3  Writing              20  →      deep      #7C2D12
 ```
 
 One word each. The step number says which rung, the colour says how hard, the
@@ -119,14 +119,33 @@ count says how much is waiting — and the stat row above has already said how t
 deck stands, so nothing here repeats it.
 
 **One hue at three depths, not three colours.** Three unrelated hues would say
-"three unrelated places". The same green getting darker says "the same thing,
+"three unrelated places". The same hue getting darker says "the same thing,
 harder", and it adds no new colour to an app whose rule is that every colour
-means exactly one thing — lime is the primary action, gold is the streak,
+means exactly one thing — orange is the primary action, gold is the streak,
 green/red are right and wrong inside a session.
 
-The depth pays for itself twice. White on the lime measures **2.19:1**; the two
-deeper greens land at **4.88:1** and **8.65:1** (1.91 / 3.63 / 6.06 on black).
-The steps carrying the most reading are the ones you can actually read.
+The depth pays for itself twice. White on the lightest rung measures **2.80:1**;
+the two deeper ones land at **5.18:1** and **9.37:1** (2.37 / 4.09 / 7.54 on
+black). The steps carrying the most reading are the ones you can actually read.
+
+### Why orange and not the lime it started as
+
+The ladder was built in green first, off the existing `--brand` lime. Orange
+turned out to be the better ground for it on two counts, and to cost one thing:
+
+- **Contrast, at every rung.** Lime measured 2.19:1 against white type; this
+  orange measures 2.80:1, and the deeper two improved with it.
+- **It gives green back its one job.** With a green brand, the app's action
+  colour and the *you got that right* colour were the same family. They are not
+  the same idea, and now they no longer look like it — the verdict colours
+  inside a session read unambiguously.
+- **The cost is the gold.** `--gold` — the streak flame and the leaderboard
+  card — was the single warm note against a cool app, and it is now warm on
+  warm (brand vs gold: 1.55:1 light, 1.31:1 dark). Still tellable apart, since
+  the gold is yellower, but it no longer pops. That was a deliberate trade.
+
+Reverting is six token values in the two theme blocks; nothing else in the app
+names a colour directly.
 
 **A step you cannot take yet goes grey, not faint.** A washed-out green reads as
 a rendering fault; an unfilled row reads as *not yet*. In place of the count it
@@ -638,23 +657,22 @@ and white. Colour appears in a fixed, tested set of places:
 
 | Where | Colour | Why it earns it |
 |---|---|---|
-| Primary button, selected segment, running timer, your leaderboard card | `--brand` green | the action, and the app's own mark |
-| The *mastered* bar segment | `--brand` green | the goal made visible |
-| The lit streak flame | `--fire` amber | a streak is a fire, and a fire is not green |
-| The grade buttons | `--no` red, `--yes` green | wrong and right, the one pairing nobody has to be taught |
+| Primary button, selected segment, running timer, the three home steps | `--brand` orange | the action, and the app's own mark |
+| The *mastered* bar segment | `--brand` orange | the goal made visible |
+| The lit streak flame, your leaderboard card | `--fire` / `--gold` | standing and streak, which are not correctness |
+| Verdicts — grade buttons, quiz answers, the typing field | `--no` red, `--yes` green | wrong and right, the one pairing nobody has to be taught |
 
 Nothing else. A test walks the home screen and the nav and fails if any element
 outside that set renders a non-grey colour.
 
-The hue is a fixed **green** — `#4ED9A0` on dark, `#35C77E` on light.
+The hue is a fixed **orange** — `#FB8B3D` on dark, `#F97316` on light, with
+`--brand-2` and `--brand-3` two rungs below it for steps two and three.
 
-Getting a *soft* green meant giving up white type on it. A green dark enough to carry
-white at 4.5:1 is, by definition, a dark green; the button read as heavy. The fill is
-lighter now and the type on it is a deep green (`--on-brand`), which measures 9.3:1
-on dark and 6.6:1 on light — better contrast than before, and calmer.
-
-The tick on the grade button keeps the **deeper** green. It is a thin stroke on a pale
-surface rather than a fill, and the soft green would vanish there.
+The type on it is **white, by request**, which is the palette's one knowing
+compromise: 2.4:1 on dark and 2.8:1 on light, where dark ink on the same fill
+would measure around 8:1. The same decision governs `--on-gold`. The three-rung
+ramp exists partly to claw some of that back — the deeper two rungs carry white
+at 4:1 and better.
 
 It was briefly borrowed from `themeParams.button_color`, the accent each user picked
 in Telegram. That reads well in principle and badly in practice: Telegram's default
