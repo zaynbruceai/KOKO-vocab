@@ -311,11 +311,16 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   font-size:13px;font-weight:800;line-height:1;
   background:rgba(255,255,255,.24);color:inherit;
 }
+/* the same real border the quiz answers carry — this button is the door into
+   that screen, and a hairline here under a fully filled button above reads as
+   a disabled control rather than as the second half of a pair */
 .cta-alt{
   background:var(--surface);color:var(--text);
-  box-shadow:var(--glow),var(--shadow-1);
+  border:2px solid color-mix(in srgb,var(--text) 26%,transparent);
+  box-shadow:var(--shadow-1);
   animation-delay:225ms;
 }
+.cta-alt:active{border-color:color-mix(in srgb,var(--text) 42%,transparent)}
 .cta-alt::after{display:none}          /* the sheen belongs to the primary action */
 .cta-alt .cta-step{background:var(--surface-3);color:var(--dim)}
 .cta-alt .cta-sub{color:var(--dim);opacity:1}
@@ -790,20 +795,37 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 
 .qz-foot{display:grid;gap:var(--sp-3);padding-bottom:var(--sp-2)}
 .qz-opts{display:grid;gap:var(--sp-2)}
+/* An answer is a target you have to find before you can hit it, and --glow —
+   a 1px shadow at 10% — measures 1.1:1 against white paper. The rest of the
+   app can lean on it because a stat tile is not something you aim at; three
+   options stacked on a white ground are. 2px at 26% measures 1.9:1, and it is
+   drawn as a border rather than a spread shadow so the verdict states can
+   recolour the same edge instead of stacking a second one outside it.
+   2px, not 1.5: a fractional border gets snapped down to a whole device pixel
+   on some scale factors, and it was landing at 1px on a 2x phone. */
 .qz-opt{
   position:relative;
   display:flex;align-items:center;gap:var(--sp-3);width:100%;
   min-height:62px;padding:var(--sp-3) var(--sp-4);
   border-radius:var(--r-btn);text-align:left;
-  background:var(--surface);box-shadow:var(--glow),var(--shadow-1);
+  background:var(--surface);
+  border:2px solid color-mix(in srgb,var(--text) 26%,transparent);
+  box-shadow:var(--shadow-1);
   color:var(--text);font-size:16.5px;font-weight:600;letter-spacing:-.01em;
   transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast) ease,
-             box-shadow var(--d-fast) ease,opacity var(--d-fast) ease;
+             border-color var(--d-fast) ease,box-shadow var(--d-fast) ease,
+             opacity var(--d-fast) ease;
   animation:riseIn var(--d-soft) var(--sp-soft) both;
 }
 .qz-opt:nth-child(2){animation-delay:55ms}
 .qz-opt:nth-child(3){animation-delay:110ms}
-.qz-opt:active{transform:scale(.978);background:var(--surface-2)}
+.qz-opt:active{
+  transform:scale(.978);background:var(--surface-2);
+  border-color:color-mix(in srgb,var(--text) 42%,transparent);
+}
+/* the 2px edge is already the button's shape; a focus ring outside it would
+   read as a second border, so this one sits inside */
+.qz-opt:focus-visible{outline-offset:-6px}
 .qz-key{
   display:grid;place-items:center;flex:none;
   width:28px;height:28px;border-radius:9px;
@@ -823,15 +845,19 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .qz-opt.right .qz-tick,.qz-opt.wrong .qz-cross{
   display:block;animation:pop var(--d-pop) var(--sp-pop) both;
 }
+/* the verdict takes over the border it already has and adds a hairline
+   outside it — one edge reading as ~2.5px, not two edges side by side */
 .qz-opt.right{
   background:color-mix(in srgb,var(--yes) 14%,var(--surface));
-  box-shadow:0 0 0 2px var(--yes),var(--shadow-1);
+  border-color:var(--yes);
+  box-shadow:0 0 0 1px var(--yes),var(--shadow-1);
   color:var(--yes);
 }
 .qz-opt.right .qz-key{background:color-mix(in srgb,var(--yes) 26%,transparent);color:var(--yes)}
 .qz-opt.wrong{
   background:color-mix(in srgb,var(--no) 12%,var(--surface));
-  box-shadow:0 0 0 2px var(--no),var(--shadow-1);
+  border-color:var(--no);
+  box-shadow:0 0 0 1px var(--no),var(--shadow-1);
   color:var(--no);
   animation:shake 420ms var(--ease-out) both;
 }
@@ -843,7 +869,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 /* the ones that were never in play step back so the verdict is the only thing
    with any weight left on the screen */
-.qz-opt.spent{opacity:.42;box-shadow:var(--glow)}
+.qz-opt.spent{opacity:.42;box-shadow:none}
 .qz-opt:disabled{cursor:default}
 .qz-opt:disabled:active{transform:none}
 
