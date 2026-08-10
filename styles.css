@@ -77,11 +77,12 @@ html[data-theme="dark"]{
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this orange is the fallback and the floor. */
   --brand:#FB8B3D;
-  /* The same hue, two rungs down, for steps two and three. Not decoration:
-     depth is the only axis that says "harder" without a label, and it happens
-     to buy back the contrast the white type costs on the lightest rung. */
-  --brand-2:#CF5A1E;
-  --brand-3:#8E3B15;
+  /* The same hue, two rungs down, for the objects on steps two and three.
+     Depth is the only axis that says "harder" without a label — but the rungs
+     stop well short of brown, because these are now small solid objects on a
+     plain card and they have to read as orange at 24px, not as dark. */
+  --brand-2:#F0731F;
+  --brand-3:#D9591B;
   /* white, by request. Note what it costs: 2.4:1 against the lightest rung,
      where dark ink would measure around 8:1. See the note over --gold. */
   --on-brand:#FFFFFF;
@@ -136,8 +137,8 @@ html[data-theme="light"]{
      under it, and the swatch value sits at 2.8:1 against paper */
   --brand:#F97316;
   /* deeper on paper than on black — the ground under them is brighter here */
-  --brand-2:#C2410C;
-  --brand-3:#7C2D12;
+  --brand-2:#DD5A11;
+  --brand-3:#B8420C;
   --on-brand:#FFFFFF;
   /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
@@ -288,59 +289,72 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
 
 /* ---------- the three steps ----------
-   One ladder, three rungs, so one hue at three depths rather than three
-   colours. Three unrelated hues would say "three unrelated places"; the same
-   hue getting darker says "the same thing, harder" without a word of
-   explanation — and it adds no new colour to an app whose rule is that every
-   colour means exactly one thing.
+   The row is a plain card each, the way everything else on this screen is,
+   and all the colour has moved onto the one thing that moves: the object on
+   the right, its sheen, and the number badge that names the rung.
 
-   The depth pays for itself twice: white on the lightest rung measures 2.8:1,
-   and the two deeper ones land near 5:1 and 9:1, so the steps that carry the
-   most text are the ones you can actually read. */
+   The ladder survives the move. One hue at three depths, so the same orange
+   getting darker still says "the same thing, harder" — it is just carried by
+   an object now instead of by a wall of fill. Three unrelated hues would say
+   "three unrelated places", which these are not. */
 .cta{
   --step-ink:var(--brand);
   position:relative;overflow:hidden;
   width:100%;display:flex;align-items:center;gap:var(--sp-3);
   padding:17px var(--sp-4) 17px 14px;border-radius:var(--r-box);
-  background:linear-gradient(150deg,var(--step-ink),color-mix(in srgb,var(--step-ink) 82%,#000));
-  color:var(--on-brand);text-align:left;
-  box-shadow:var(--lift);
+  background:var(--surface);color:var(--text);text-align:left;
+  border:2px solid color-mix(in srgb,var(--text) 26%,transparent);
+  box-shadow:var(--shadow-1);
   transition:transform var(--d-snap) var(--sp-snap),box-shadow var(--d-fast),
-             background var(--d-fast),color var(--d-fast);
+             background var(--d-fast),border-color var(--d-fast),color var(--d-fast);
   margin-bottom:var(--sp-3);
   animation:riseIn var(--d-soft) var(--sp-soft) 180ms both;
 }
 .cta-2{--step-ink:var(--brand-2);animation-delay:225ms}
 .cta-3{--step-ink:var(--brand-3);animation-delay:270ms}
 
-/* The slow sheen sweep, on all three. Two things stop it becoming a fairground.
+/* The slow sheen sweep, on all three, in each step's own orange.
 
-   It cascades: each step starts 180ms after the one above, so the highlight
-   reads as a single thing travelling down the ladder rather than as three
-   buttons glinting independently. They share one period, so they stay in step
-   for as long as the screen is open.
+   It cascades: each starts 180ms after the one above, so the highlight reads
+   as a single thing travelling down the ladder rather than as three cards
+   glinting independently. They share one period and never drift apart.
 
-   And it fades with depth. A white wash lifts a dark ground far more than a
-   light one — at a flat .17 the sweep on step three reads about twice as
-   strong as on step one — so the alpha comes down as the green does. These
-   three values put all three sweeps within ~10% of each other in L*. */
+   The strength has to be balanced per rung, and — this is the part that is
+   not obvious — the balancing runs in OPPOSITE directions in the two themes.
+   On paper the wash *darkens* a near-white card, so the deeper the rung the
+   more it shows and the less alpha it needs. On black it *lifts* a near-black
+   card instead, so the brightest rung is now the strongest and the ramp turns
+   over. Left running one way, the dark theme measured 8.1 / 4.9 / 2.8 L* —
+   step one nearly three times step three. Both sets below land within 0.8. */
 .cta::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(105deg,transparent 38%,
-             rgba(255,255,255,var(--sheen-a,.17)) 50%,transparent 62%);
+             color-mix(in srgb,var(--step-ink) var(--sheen-a,12%),transparent) 50%,
+             transparent 62%);
   transform:translateX(-130%);
   animation:sweep 4.6s ease-in-out var(--sheen-in,1.4s) infinite;
 }
-.cta-2{--sheen-a:.13;--sheen-in:1.58s}
-.cta-3{--sheen-a:.09;--sheen-in:1.76s}
+.cta-2{--sheen-in:1.58s}
+.cta-3{--sheen-in:1.76s}
+/* darkening a light card: deeper rung, less alpha */
+.cta{--sheen-a:12%} .cta-2{--sheen-a:9%} .cta-3{--sheen-a:7%}
+/* lifting a dark one: brighter rung, less alpha */
+html[data-theme="dark"] .cta{--sheen-a:8%}
+html[data-theme="dark"] .cta-2{--sheen-a:9%}
+html[data-theme="dark"] .cta-3{--sheen-a:11%}
 @keyframes sweep{0%{transform:translateX(-130%)}22%,100%{transform:translateX(130%)}}
-.cta:active{transform:scale(.972);transition-duration:var(--d-fast)}
-/* A step you cannot take now goes grey rather than going faint: a washed-out
-   green reads as a rendering fault, an unfilled row reads as "not yet". */
+.cta:active{
+  transform:scale(.972);transition-duration:var(--d-fast);
+  background:var(--surface-2);
+  border-color:color-mix(in srgb,var(--text) 42%,transparent);
+}
+/* A step you cannot take now loses its colour rather than going faint: a
+   washed-out object reads as a rendering fault, a colourless row reads as
+   "not yet". */
 .cta:disabled{
   background:var(--surface-2);color:var(--faint);
-  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--text) 10%,transparent);
-  cursor:default;
+  border-color:color-mix(in srgb,var(--text) 12%,transparent);
+  box-shadow:none;cursor:default;
 }
 .cta:disabled::after{display:none}
 .cta:disabled:active{transform:none}
@@ -352,14 +366,15 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 /* when the step is shut, the one short thing standing in the way of it */
-.cta-meta{flex:none;font-size:12.5px;font-weight:600;opacity:.85}
+.cta-meta{flex:none;font-size:12.5px;font-weight:600;color:var(--dim)}
 .cta-meta:empty{display:none}
 
 /* ---------- the step icons ----------
    Objects standing in the button's own space rather than pictures of objects:
-   real perspective, real depth between the layers. Each is white, because the
-   ground is already the colour and a second colour here would be a third
-   thing to read.
+   real perspective, real depth between the layers. Each is solid in its own
+   rung of the orange — with the card behind them now plain, these and their
+   sheen are where all the colour on this screen lives, and the depth between
+   the three of them is what is left of the ladder.
 
    All three share one 3.2s beat and a 120ms stagger, so the row reads as one
    pulse travelling down it rather than three loops fighting each other. */
@@ -375,8 +390,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .d3 i{
   position:absolute;inset:0;
   display:grid;place-items:center;
-  border-radius:5px;background:#fff;
-  box-shadow:0 1px 2px rgba(0,0,0,.3);
+  border-radius:5px;background:var(--step-ink);
+  box-shadow:0 1px 3px color-mix(in srgb,var(--step-ink) 45%,transparent);
 }
 .cta:disabled .cta-3d{display:none}   /* the reason takes this slot instead */
 
@@ -394,13 +409,15 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 /* 2 — a tile with the question on one face and the answer on the other */
 .d3-flip{animation:d3flip 3.2s var(--sp-flip) 1.02s infinite}
 .d3-flip i{backface-visibility:hidden;-webkit-backface-visibility:hidden}
+/* the detail on a solid object is the ground showing through it, so it is the
+   card's own white rather than a third colour */
 .f-front{
   font-size:15px;font-weight:800;line-height:1;
-  color:color-mix(in srgb,var(--step-ink) 82%,#000);
+  color:var(--surface);
 }
 .f-back{transform:rotateY(180deg) translateZ(1px)}
 .f-back svg{
-  width:15px;height:15px;fill:none;stroke:var(--yes);
+  width:15px;height:15px;fill:none;stroke:var(--surface);
   stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;
 }
 @keyframes d3flip{
@@ -418,7 +435,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .d3-write i{padding:1px}
 .w-ink{width:100%;height:100%;overflow:visible}
 .w-ink path{
-  fill:none;stroke:color-mix(in srgb,var(--step-ink) 82%,#000);
+  fill:none;stroke:var(--surface);
   stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
   stroke-dasharray:100;stroke-dashoffset:100;
   animation-duration:3.2s;animation-delay:1.14s;
@@ -454,16 +471,18 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    an animation beats a plain declaration, so a transform set here would never
    be seen on the two layers that are mid-loop. */
 .cta:active .cta-3d{transform:scale(.88)}
-.cta-ico{width:22px;height:22px;stroke-width:2.2;opacity:.9;
+.cta-ico{width:22px;height:22px;stroke-width:2.2;color:var(--faint);
          transition:transform var(--d-snap) var(--sp-snap)}
 .cta:active .cta-ico{transform:translateX(5px)}
-.cta:disabled .cta-ico{opacity:.55}
 
+/* the badge names the rung, so it wears the rung's colour too — a tint rather
+   than a fill, or three solid chips would outshout the objects */
 .cta-step{
   display:grid;place-items:center;flex:none;
   width:27px;height:27px;border-radius:9px;
   font-size:13.5px;font-weight:800;line-height:1;
-  background:rgba(255,255,255,.24);color:inherit;
+  background:color-mix(in srgb,var(--step-ink) 16%,transparent);
+  color:var(--step-ink);
 }
 
 .sec-title{font-size:13px;font-weight:700;color:var(--dim);letter-spacing:.06em;text-transform:uppercase;margin-bottom:var(--sp-3)}

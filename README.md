@@ -110,18 +110,28 @@ is the plumbing — an API key, an audio cache, storage — not the bill.
 
 ```
  1  Cards            🂠  →      orange    #F97316
- 2  Quiz             ?  →      burnt     #C2410C
- 3  Writing          ㄱ  →      deep      #7C2D12
+ 2  Quiz             ?  →      deeper    #DD5A11
+ 3  Writing          가  →      deepest   #B8420C
 ```
 
-One word each. The step number says which rung, the colour says how hard, and
-the object on the right says what the step actually is.
+One word each on a plain card. The step number says which rung, the object on
+the right says what the step actually is, and all the colour on the row lives
+in three places: that object, the sweep that crosses it, and the badge.
+
+**The rows are cards, not fills.** They were solid orange blocks first. Moving
+the colour onto the moving part leaves the row quiet and puts the one warm
+thing where the eye already goes, and it hands the page back to the type. The
+ladder survives the move — the same hue at three depths — but the rungs stop
+well short of brown now, because a 24px object has to read as *orange*, not as
+*dark*, and the deep values that existed to carry white text on a fill no
+longer have a job.
 
 **The objects are objects, not pictures of objects.** Each is built from plain
 elements in a `preserve-3d` box under real `perspective`, so the depth between
 the layers is depth the browser computes rather than shading somebody drew.
-They are white, because the ground is already the colour and a second one here
-would be a third thing to read.
+Each is solid in its own rung of the orange, and any detail on it — the `?`,
+the tick, the strokes — is the card's own colour showing through rather than a
+third one introduced.
 
 | | What it does |
 |---|---|
@@ -154,9 +164,13 @@ harder", and it adds no new colour to an app whose rule is that every colour
 means exactly one thing — orange is the primary action, gold is the streak,
 green/red are right and wrong inside a session.
 
-The depth pays for itself twice. White on the lightest rung measures **2.80:1**;
-the two deeper ones land at **5.18:1** and **9.37:1** (2.37 / 4.09 / 7.54 on
-black). The steps carrying the most reading are the ones you can actually read.
+**The sweep is balanced per rung, and the balancing reverses between themes.**
+This is the one non-obvious thing in the row. On paper the wash *darkens* a
+near-white card, so a deeper rung shows more and needs less alpha: 12 / 9 / 7%.
+On black it *lifts* a near-black card instead, so the brightest rung is now the
+strongest and the ramp turns over: 8 / 9 / 11%. Left running one way, the dark
+theme measured 8.1 / 4.9 / 2.8 L\* — step one nearly three times step three.
+Both sets land inside 0.8 L\* now.
 
 ### Why orange and not the lime it started as
 
