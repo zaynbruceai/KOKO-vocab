@@ -1573,38 +1573,46 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 }
 
 /* ---------- leaderboard ---------- */
-/* This card used to swap --brand for gold locally so it stood apart from a
-   green app. With the app itself orange the gold had stopped standing apart —
-   it read as a slightly yellower version of the same idea — so the card takes
-   the brand like everything else, and the white type on it goes from 1.8:1 to
-   2.8:1 on the way. Gold is left to mean one thing: the streak. */
+/* The colour moves off the card and onto the things you read on it — the same
+   move the home steps made when they went from three filled rows to plain
+   cards carrying coloured objects. A wall of fill says "this matters" once and
+   then has nothing left to say about which part of it matters; three orange
+   chips on white say it about the numbers, which is where it was true.
+
+   It buys the type back as well. White on orange measured 2.8:1 and the small
+   labels under it were worse; on the page's own surface the same text is the
+   page's own text, at 21:1, and the labels can be soft on purpose rather than
+   soft because there was nowhere else to go. */
 .you-card{
-  background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
-  color:var(--on-brand);
+  background:var(--surface);
+  color:var(--text);
   border-radius:var(--r-box);padding:var(--sp-4);margin-bottom:var(--sp-4);
-  box-shadow:var(--lift);
+  /* the hairline keeps it off a white page, the lift keeps it above the list
+     it is sitting on top of — on the dark theme that lift is an orange glow,
+     which is the last of the colour the card itself still carries */
+  box-shadow:var(--glow),var(--lift);
   animation:riseIn var(--d-soft) var(--sp-soft) both;
 }
 .you-top{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .you-badge{
   width:48px;height:48px;flex:none;border-radius:14px;
   display:grid;place-items:center;
-  /* black, not --on-primary: that token lightens on the light theme, and
-     lightening the ground under white type is the wrong direction. Darkening
-     is the only thing left that helps. */
-  background:color-mix(in srgb,#000 20%,transparent);
+  /* an orange chip now, not a hole punched darker into an orange card */
+  background:color-mix(in srgb,var(--brand) 18%,transparent);
   font-size:19px;font-weight:800;letter-spacing:-.02em;
 }
 .you-id{min-width:0}
 .you-name{font-size:18px;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.you-tag{font-size:12px;opacity:.72;letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+.you-tag{font-size:12px;color:var(--dim);letter-spacing:.04em;text-transform:uppercase;font-weight:700}
 .you-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-2)}
 .you-stats div{
   display:grid;gap:2px;text-align:center;padding:var(--sp-2) 4px;border-radius:12px;
-  background:color-mix(in srgb,#000 16%,transparent);
+  background:color-mix(in srgb,var(--brand) 18%,transparent);
 }
 .you-stats span{font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.1}
-.you-stats small{font-size:10px;opacity:.75;line-height:1.2}
+/* the label was fading white against orange; now it is the page's dim grey,
+   which is the colour every other secondary label in the app already uses */
+.you-stats small{font-size:10px;color:var(--dim);line-height:1.2}
 
 .board-list{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
 .board-row{
@@ -1635,8 +1643,9 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 .av-t2{background:color-mix(in srgb,var(--accent) 52%,var(--surface-3));color:var(--text)}
 .av-t3{background:color-mix(in srgb,var(--accent) 34%,var(--surface-3));color:var(--text)}
 .av-t4{background:color-mix(in srgb,var(--accent) 20%,var(--surface-3));color:var(--text)}
-/* on the coloured "you" card the tile needs its own contrast, not the page's */
-.you-card .av{background:color-mix(in srgb,#000 26%,transparent);color:var(--on-brand)}
+/* The card is not coloured any more, so the avatar stops needing an exception:
+   it takes the same tinting it has in the list below, which is the point of
+   the tint — the same person looks the same in both places. */
 .you-top .you-badge{margin-left:auto}
 .name-row .av{align-self:center}
 
