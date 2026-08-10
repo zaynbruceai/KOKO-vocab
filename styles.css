@@ -77,12 +77,6 @@ html[data-theme="dark"]{
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this orange is the fallback and the floor. */
   --brand:#FB8B3D;
-  /* The same hue, two rungs down, for the objects on steps two and three.
-     Depth is the only axis that says "harder" without a label — but the rungs
-     stop well short of brown, because these are now small solid objects on a
-     plain card and they have to read as orange at 24px, not as dark. */
-  --brand-2:#F0731F;
-  --brand-3:#D9591B;
   /* white, by request. Note what it costs: 2.4:1 against the lightest rung,
      where dark ink would measure around 8:1. See the note over --gold. */
   --on-brand:#FFFFFF;
@@ -136,9 +130,6 @@ html[data-theme="light"]{
   /* the same orange, one step down: this theme paints it on white as well as
      under it, and the swatch value sits at 2.8:1 against paper */
   --brand:#F97316;
-  /* deeper on paper than on black — the ground under them is brighter here */
-  --brand-2:#DD5A11;
-  --brand-3:#B8420C;
   --on-brand:#FFFFFF;
   /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
@@ -291,12 +282,14 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 /* ---------- the three steps ----------
    The row is a plain card each, the way everything else on this screen is,
    and all the colour has moved onto the one thing that moves: the object on
-   the right, its sheen, and the number badge that names the rung.
+   the right, its sheen, and the number badge.
 
-   The ladder survives the move. One hue at three depths, so the same orange
-   getting darker still says "the same thing, harder" — it is just carried by
-   an object now instead of by a wall of fill. Three unrelated hues would say
-   "three unrelated places", which these are not. */
+   One orange, the same in all three rows. There was a ramp here — the hue at
+   three depths, darker meaning harder — and it was doing a job the objects
+   already do better: a card, a question and a written syllable say what the
+   three steps are far more plainly than three shades of the same colour ever
+   said it. Shading them differently only asked the eye to read a difference
+   that the numbers and the objects had already spelled out. */
 .cta{
   --step-ink:var(--brand);
   position:relative;overflow:hidden;
@@ -310,8 +303,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   margin-bottom:var(--sp-3);
   animation:riseIn var(--d-soft) var(--sp-soft) 180ms both;
 }
-.cta-2{--step-ink:var(--brand-2);animation-delay:225ms}
-.cta-3{--step-ink:var(--brand-3);animation-delay:270ms}
+.cta-2{animation-delay:225ms}
+.cta-3{animation-delay:270ms}
 
 /* The slow sheen sweep, on all three, in each step's own orange.
 
@@ -319,13 +312,11 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    as a single thing travelling down the ladder rather than as three cards
    glinting independently. They share one period and never drift apart.
 
-   The strength has to be balanced per rung, and — this is the part that is
-   not obvious — the balancing runs in OPPOSITE directions in the two themes.
-   On paper the wash *darkens* a near-white card, so the deeper the rung the
-   more it shows and the less alpha it needs. On black it *lifts* a near-black
-   card instead, so the brightest rung is now the strongest and the ramp turns
-   over. Left running one way, the dark theme measured 8.1 / 4.9 / 2.8 L* —
-   step one nearly three times step three. Both sets below land within 0.8. */
+   One orange over three identical cards means one alpha covers all three
+   rows — but not both themes. On paper the wash *darkens* a near-white card;
+   on black it *lifts* a near-black one, and the same alpha does not travel
+   between those two. 12% and 8% put the sweep at 4.9 and 5.0 L*, which is the
+   same sweep in either theme. */
 .cta::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(105deg,transparent 38%,
@@ -336,12 +327,7 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 }
 .cta-2{--sheen-in:1.58s}
 .cta-3{--sheen-in:1.76s}
-/* darkening a light card: deeper rung, less alpha */
-.cta{--sheen-a:12%} .cta-2{--sheen-a:9%} .cta-3{--sheen-a:7%}
-/* lifting a dark one: brighter rung, less alpha */
 html[data-theme="dark"] .cta{--sheen-a:8%}
-html[data-theme="dark"] .cta-2{--sheen-a:9%}
-html[data-theme="dark"] .cta-3{--sheen-a:11%}
 @keyframes sweep{0%{transform:translateX(-130%)}22%,100%{transform:translateX(130%)}}
 .cta:active{
   transform:scale(.972);transition-duration:var(--d-fast);
@@ -371,10 +357,10 @@ html[data-theme="dark"] .cta-3{--sheen-a:11%}
 
 /* ---------- the step icons ----------
    Objects standing in the button's own space rather than pictures of objects:
-   real perspective, real depth between the layers. Each is solid in its own
-   rung of the orange — with the card behind them now plain, these and their
-   sheen are where all the colour on this screen lives, and the depth between
-   the three of them is what is left of the ladder.
+   real perspective, real depth between the layers. All three are the one
+   orange — with the card behind them now plain, these and their sheen are
+   where the colour on this screen lives, and what separates the steps is
+   what each object *is*, not what shade it happens to be.
 
    All three share one 3.2s beat and a 120ms stagger, so the row reads as one
    pulse travelling down it rather than three loops fighting each other. */
@@ -475,8 +461,7 @@ html[data-theme="dark"] .cta-3{--sheen-a:11%}
          transition:transform var(--d-snap) var(--sp-snap)}
 .cta:active .cta-ico{transform:translateX(5px)}
 
-/* the badge names the rung, so it wears the rung's colour too — a tint rather
-   than a fill, or three solid chips would outshout the objects */
+/* a tint rather than a fill: three solid chips would outshout the objects */
 .cta-step{
   display:grid;place-items:center;flex:none;
   width:27px;height:27px;border-radius:9px;

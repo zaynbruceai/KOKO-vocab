@@ -109,9 +109,9 @@ is the plumbing — an API key, an audio cache, storage — not the bill.
 ## The three steps, on the home screen
 
 ```
- 1  Cards            🂠  →      orange    #F97316
- 2  Quiz             ?  →      deeper    #DD5A11
- 3  Writing          가  →      deepest   #B8420C
+ 1  Cards            🂠  →
+ 2  Quiz             ?  →      all three: --brand
+ 3  Writing          가  →      #F97316 light · #FB8B3D dark
 ```
 
 One word each on a plain card. The step number says which rung, the object on
@@ -119,19 +119,23 @@ the right says what the step actually is, and all the colour on the row lives
 in three places: that object, the sweep that crosses it, and the badge.
 
 **The rows are cards, not fills.** They were solid orange blocks first. Moving
-the colour onto the moving part leaves the row quiet and puts the one warm
-thing where the eye already goes, and it hands the page back to the type. The
-ladder survives the move — the same hue at three depths — but the rungs stop
-well short of brown now, because a 24px object has to read as *orange*, not as
-*dark*, and the deep values that existed to carry white text on a fill no
-longer have a job.
+the colour onto the moving part leaves the row quiet, puts the one warm thing
+where the eye already goes, and hands the labels back to plain black on white —
+21:1, where white on the fill had been 2.8:1.
+
+**One orange, not three.** There was a ramp here too: the hue at three depths,
+darker meaning harder. It was doing a job the objects already do better. A
+card, a question and a written syllable say what the three steps are far more
+plainly than three shades of one colour ever did, and shading them differently
+only asked the eye to read a distinction the numbers and the objects had
+already made. It also cost a token pair and a per-theme alpha ramp to keep
+balanced; both are gone.
 
 **The objects are objects, not pictures of objects.** Each is built from plain
 elements in a `preserve-3d` box under real `perspective`, so the depth between
 the layers is depth the browser computes rather than shading somebody drew.
-Each is solid in its own rung of the orange, and any detail on it — the `?`,
-the tick, the strokes — is the card's own colour showing through rather than a
-third one introduced.
+Each is solid orange, and any detail on it — the `?`, the tick, the strokes —
+is the card's own colour showing through rather than a third one introduced.
 
 | | What it does |
 |---|---|
@@ -158,19 +162,10 @@ lifts a dark surface far harder than a light one, so at a flat `.17` the sweep o
 step three reads about twice as strong as on step one. At `.17 / .13 / .09` all
 three land within 1 L\* of each other.
 
-**One hue at three depths, not three colours.** Three unrelated hues would say
-"three unrelated places". The same hue getting darker says "the same thing,
-harder", and it adds no new colour to an app whose rule is that every colour
-means exactly one thing — orange is the primary action, gold is the streak,
-green/red are right and wrong inside a session.
-
-**The sweep is balanced per rung, and the balancing reverses between themes.**
-This is the one non-obvious thing in the row. On paper the wash *darkens* a
-near-white card, so a deeper rung shows more and needs less alpha: 12 / 9 / 7%.
-On black it *lifts* a near-black card instead, so the brightest rung is now the
-strongest and the ramp turns over: 8 / 9 / 11%. Left running one way, the dark
-theme measured 8.1 / 4.9 / 2.8 L\* — step one nearly three times step three.
-Both sets land inside 0.8 L\* now.
+**The sweep needs one alpha per theme, not one alpha.** On paper the wash
+*darkens* a near-white card; on black it *lifts* a near-black one, and the same
+value does not travel between those two. 12% and 8% put it at 4.9 and 5.0 L\* —
+the same sweep either way.
 
 ### Why orange and not the lime it started as
 
@@ -709,14 +704,15 @@ and white. Colour appears in a fixed, tested set of places:
 Nothing else. A test walks the home screen and the nav and fails if any element
 outside that set renders a non-grey colour.
 
-The hue is a fixed **orange** — `#FB8B3D` on dark, `#F97316` on light, with
-`--brand-2` and `--brand-3` two rungs below it for steps two and three.
+The hue is a single fixed **orange** — `#FB8B3D` on dark, `#F97316` on light.
+One value; there is no second or third rung.
 
-The type on it is **white, by request**, which is the palette's one knowing
-compromise: 2.4:1 on dark and 2.8:1 on light, where dark ink on the same fill
-would measure around 8:1. The same decision governs `--on-gold`. The three-rung
-ramp exists partly to claw some of that back — the deeper two rungs carry white
-at 4:1 and better.
+Where the orange is a *fill* under type — the primary button, the selected
+segment — that type is **white, by request**, which is the palette's one
+knowing compromise: 2.4:1 on dark and 2.8:1 on light, where dark ink on the
+same fill would measure around 8:1. The same decision governs `--on-gold`. The
+three home steps used to be such fills and no longer are, so their labels are
+plain text on a plain card at 21:1.
 
 It was briefly borrowed from `themeParams.button_color`, the accent each user picked
 in Telegram. That reads well in principle and badly in practice: Telegram's default
