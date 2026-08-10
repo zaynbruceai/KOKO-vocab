@@ -77,33 +77,26 @@ html[data-theme="dark"]{
   /* The one hue in the app. Overridden at runtime with the accent the user
      picked in Telegram; this orange is the fallback and the floor. */
   --brand:#FB8B3D;
-  /* white, by request. Note what it costs: 2.4:1 against the lightest rung,
-     where dark ink would measure around 8:1. See the note over --gold. */
+  /* white, by request. Note what it costs: 2.4:1 on the brand, where dark ink
+     would measure around 8:1. */
   --on-brand:#FFFFFF;
-  /* Standing and streak, not correctness. Green means "you got that one
-     right"; spending it on rank as well makes two unrelated things look
-     like one. Used as a surface, never as type — at 1.8:1 on white it would
-     be invisible, which is why --fire below is a deepened version of the same
-     hue rather than this value.
-
-     The type on it is white by request, which measures 1.8:1. Binance's own
-     mark puts BLACK on this gold, and that is not a style choice: gold is a
-     light colour, so it needs dark ink. The tiles below darken the surface
-     rather than lighten it to claw back what they can, but nothing gets this
-     past 3:1 without making the gold something other than gold. */
+  /* Kept for the one place a true gold still reads as gold. The streak no
+     longer uses it: the flame is the app's own orange now, so the fire and
+     the buttons agree instead of arguing across two warm hues. */
   --gold:#F0B90B;
-  --on-gold:#FFFFFF;
   /* right and wrong. The only other colour in the app, and the one pairing
      everybody already reads without being told. */
   --yes:#35D07F;
   --no:#FF6B6B;
-  --fire:var(--gold);   /* on near-black this is 11.6:1 and needs no help */
+  /* the flame IS the brand orange. On near-black it measures 8.7:1, so the
+     same value can carry both the shape and the numeral beside it. */
+  --fire:var(--brand);
+  --fire-ink:var(--brand);
   /* a white block on black is already maximum emphasis; a glow under it only
      adds fuzz, and a black shadow on black is invisible — so: nothing */
   /* --step-ink resolves at the element that uses this, so each step throws a
      glow in its own rung; anything else falls back to the brand */
   --lift:0 12px 34px -16px color-mix(in srgb,var(--step-ink,var(--brand)) 75%,transparent);
-  --lift-gold:0 12px 34px -16px color-mix(in srgb,var(--gold) 75%,transparent);
 }
 html[data-theme="light"]{
   --bg:#FFFFFF;
@@ -131,19 +124,18 @@ html[data-theme="light"]{
      under it, and the swatch value sits at 2.8:1 against paper */
   --brand:#F97316;
   --on-brand:#FFFFFF;
-  /* the card is a surface, so the gold stays exact in both themes */
   --gold:#F0B90B;
-  --on-gold:#FFFFFF;
   --yes:#0A7F49;
   --no:#C62F2F;
-  /* the exact brand gold, asked for twice and set deliberately. It measures
-     1.8:1 against white paper, so the flame reads as a shape more than a
-     colour here. Making it legible means giving the pill a gold ground and
-     dark type, not darkening the gold. */
-  --fire:var(--gold);
+  /* the flame is the brand orange, exactly as painted everywhere else — a
+     shape at 3.0:1 against paper, which is the bar a shape has to clear */
+  --fire:var(--brand);
+  /* the same orange one step down, for the places the streak is *type* rather
+     than a shape: the numeral in the pill is 15px, and 15px orange type has to
+     clear 4.5:1, which this does at 4.6:1. Darkening the ink is the honest fix
+     here; darkening the flame would change the colour of the app. */
+  --fire-ink:#C2410C;
   --lift:0 10px 28px -9px rgba(0,0,0,.55);
-  /* on white the lift is a plain shadow, not a glow, so gold changes nothing */
-  --lift-gold:var(--lift);
 }
 
 /* ---------- reset ---------- */
@@ -1274,6 +1266,15 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   padding:var(--sp-3) var(--sp-4) calc(var(--safe-bottom) + var(--sp-4));
   transform:translateY(102%);
   transition:transform var(--d-snap) var(--sp-snap);
+  /* A sheet taller than the screen used to grow upward past the top edge and
+     take its own title with it, with no way to reach it: a bottom sheet is
+     anchored at the bottom, so the overflow has nowhere to go but off-screen.
+     Cap it against the visible area and let the content scroll instead.
+     `contain` so a sheet that has hit its end does not hand the scroll to the
+     page — inside a mini app that gesture closes the app. */
+  max-height:calc(100% - var(--safe-top) - var(--sp-5));
+  overflow-y:auto;
+  overscroll-behavior:contain;
 }
 .sheet.open .sheet-card{transform:translateY(0)}
 .sheet-grip{
@@ -1303,6 +1304,76 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .lang-opt.on .lang-name{color:var(--accent-soft)}
 .lang-opt.on .tick{opacity:1;transform:scale(1)}
 
+/* ---------- streak sheet ----------
+   The one screen in the app allowed to be warm rather than plain. It answers
+   a question the pill cannot: what this number is, and what happens to it if
+   you stop. The order is deliberate — the flame and the count first, because
+   that is what was tapped; then the week, which is evidence; then one line of
+   plain language, which is the actual explanation. */
+.sk-hero{display:flex;flex-direction:column;align-items:center;padding:var(--sp-3) 0 var(--sp-5)}
+.sk-flame{
+  display:block;width:76px;height:76px;color:var(--fire);
+  filter:drop-shadow(0 10px 26px color-mix(in srgb,var(--fire) 42%,transparent));
+}
+.sk-flame svg{width:100%;height:100%;fill:color-mix(in srgb,var(--fire) 26%,transparent);
+  stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+/* the flame is cold until the streak is alive — an unlit fire is the honest
+   picture of a streak of nothing, and it makes lighting it worth something */
+.sk-hero.cold .sk-flame{color:var(--faint);filter:none}
+.sk-hero.cold .sk-flame svg{fill:none}
+.sk-hero.cold .sk-n{color:var(--faint)}
+.sk-n{
+  font-size:68px;font-weight:800;line-height:1.05;letter-spacing:-.04em;
+  color:var(--fire-ink);margin-top:var(--sp-2);
+}
+.sk-lbl{font-size:15px;font-weight:700;color:var(--fire-ink)}
+.sk-hero.cold .sk-lbl{color:var(--faint)}
+/* it pops on open, once — the reward for tapping, and the only motion here */
+.sheet.open .sk-flame{animation:skPop var(--d-pop) var(--sp-pop) both}
+.sheet.open .sk-n{animation:skPop var(--d-pop) var(--sp-pop) 60ms both}
+@keyframes skPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+
+.sk-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--sp-1)}
+.sk-day{display:flex;flex-direction:column;align-items:center;gap:6px}
+.sk-dow{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--faint)}
+.sk-dot{
+  display:grid;place-items:center;width:34px;height:34px;max-width:100%;
+  border-radius:99px;background:var(--surface-2);color:transparent;
+}
+.sk-dot svg{width:17px;height:17px;fill:none;stroke:currentColor;
+  stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+/* a day you practised */
+.sk-day.done .sk-dot{background:var(--fire);color:var(--on-brand)}
+/* today, still unspent: a ring, so the empty slot reads as an invitation
+   rather than as a miss */
+.sk-day.today .sk-dot{box-shadow:0 0 0 2.5px var(--fire) inset}
+.sk-day.today .sk-dow{color:var(--fire-ink)}
+/* days that have not happened yet are quieter than days you missed */
+.sk-day.ahead .sk-dot{opacity:.45}
+
+.sk-say{
+  font-size:16px;font-weight:600;line-height:1.45;color:var(--text);
+  text-align:center;padding:var(--sp-5) var(--sp-2) var(--sp-2);
+}
+.sk-what{
+  font-size:14px;line-height:1.55;color:var(--dim);
+  text-align:center;padding:0 var(--sp-2) var(--sp-5);
+}
+/* On a short phone the hero is the part that can afford to give: the flame and
+   the count shrink so the week strip and the explanation still land on screen
+   without anyone having to scroll to find out what they tapped. */
+@media (max-height:680px){
+  .sk-hero{padding:0 0 var(--sp-4)}
+  .sk-flame{width:54px;height:54px}
+  .sk-n{font-size:50px}
+  .sk-say{padding-top:var(--sp-4)}
+  .sk-what{padding-bottom:var(--sp-4)}
+}
+@media (prefers-reduced-motion:reduce){
+  .sheet.open .sk-flame,.sheet.open .sk-n{animation:none}
+  .streak-pill.at-risk .flame{animation:none}
+}
+
 /* Korean UI needs a Korean-capable face for the chrome, not just the cards */
 html[lang="ko"] body{
   font-family:"Noto Sans KR",-apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
@@ -1321,8 +1392,13 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 .streak-pill:active{transform:scale(.92);background:var(--surface-2)}
 .flame{width:19px;height:19px;stroke-width:1.6;color:var(--faint);transition:color var(--d-soft)}
 /* a streak is a fire, and a fire is not green */
-.streak-pill.lit{color:var(--fire)}
+.streak-pill.lit{color:var(--fire-ink)}
 .streak-pill.lit .flame{color:var(--fire);fill:color-mix(in srgb,var(--fire) 30%,transparent)}
+/* the streak survived the night but today has not been counted yet: the pill
+   goes hollow so the thing you could lose is visible from the home screen,
+   without a badge or a word being added to the header */
+.streak-pill.at-risk .flame{fill:none;animation:flameBeat 2.4s ease-in-out infinite}
+@keyframes flameBeat{0%,72%,100%{transform:scale(1)}82%{transform:scale(1.14)}91%{transform:scale(.97)}}
 .timer-btn{position:relative}
 .timer-mini{
   position:absolute;bottom:-3px;left:50%;transform:translateX(-50%);
@@ -1497,28 +1573,25 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 }
 
 /* ---------- leaderboard ---------- */
-/* The one card in the app that is not brand-coloured. --brand is swapped for
-   gold locally, so everything inside that already asks for it — the gradient
-   here, the avatar tile below — follows without being told twice. The shadow is
-   the exception and has to be named: a custom property that references another
-   is resolved where it is declared, so --lift had already baked in the brand
-   from :root long before it reached this element. */
+/* This card used to swap --brand for gold locally so it stood apart from a
+   green app. With the app itself orange the gold had stopped standing apart —
+   it read as a slightly yellower version of the same idea — so the card takes
+   the brand like everything else, and the white type on it goes from 1.8:1 to
+   2.8:1 on the way. Gold is left to mean one thing: the streak. */
 .you-card{
-  --brand:var(--gold);
-  --on-brand:var(--on-gold);
   background:linear-gradient(150deg,var(--brand),color-mix(in srgb,var(--brand) 84%,#000));
   color:var(--on-brand);
   border-radius:var(--r-box);padding:var(--sp-4);margin-bottom:var(--sp-4);
-  box-shadow:var(--lift-gold);
+  box-shadow:var(--lift);
   animation:riseIn var(--d-soft) var(--sp-soft) both;
 }
 .you-top{display:flex;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-4)}
 .you-badge{
   width:48px;height:48px;flex:none;border-radius:14px;
   display:grid;place-items:center;
-  /* black, not --on-primary: that token lightens on the light theme, and a
-     lighter gold under white type is the wrong direction now the type is
-     white. Darkening is the only thing left that helps. */
+  /* black, not --on-primary: that token lightens on the light theme, and
+     lightening the ground under white type is the wrong direction. Darkening
+     is the only thing left that helps. */
   background:color-mix(in srgb,#000 20%,transparent);
   font-size:19px;font-weight:800;letter-spacing:-.02em;
 }
@@ -1562,7 +1635,7 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 .av-t2{background:color-mix(in srgb,var(--accent) 52%,var(--surface-3));color:var(--text)}
 .av-t3{background:color-mix(in srgb,var(--accent) 34%,var(--surface-3));color:var(--text)}
 .av-t4{background:color-mix(in srgb,var(--accent) 20%,var(--surface-3));color:var(--text)}
-/* on the gold "you" card the tile needs its own contrast, not the page's */
+/* on the coloured "you" card the tile needs its own contrast, not the page's */
 .you-card .av{background:color-mix(in srgb,#000 26%,transparent);color:var(--on-brand)}
 .you-top .you-badge{margin-left:auto}
 .name-row .av{align-self:center}

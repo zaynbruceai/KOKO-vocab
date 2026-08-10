@@ -479,9 +479,11 @@ function renderHome() {
     $('seg3').style.width = total ? (c3 / total * 100) + '%' : '0';
   });
 
-  const alive = db.lastDay === dayKey(Date.now()) || db.lastDay === dayKey(Date.now() - DAY);
-  countTo($('streak-n'), alive ? (db.streak || 0) : 0);
-  $('btn-streak').classList.toggle('lit', alive && (db.streak || 0) > 0);
+  const run = liveStreak();
+  countTo($('streak-n'), run);
+  $('btn-streak').classList.toggle('lit', run > 0);
+  // still standing, but today has not been spent on it yet
+  $('btn-streak').classList.toggle('at-risk', run > 0 && !doneToday());
 
   /* A step carries its object, or — when it cannot be taken yet — the one
      short thing standing in the way, in the same slot. Never both, and never
@@ -1949,6 +1951,83 @@ function touchStreak() {
   db.streak = (db.lastDay === dayKey(Date.now() - DAY)) ? (db.streak || 0) + 1 : 1;
   db.lastDay = today;
   saveNow();
+}
+
+/* Adding and subtracting DAY in milliseconds is wrong twice a year: the days
+   either side of a clock change are 23 and 25 hours long, and a run of dates
+   built out of fixed-size jumps drifts onto the wrong day. Ask the calendar
+   instead. */
+const shiftDays = (d, n) => {
+  const out = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  out.setDate(out.getDate() + n);
+  return out;
+};
+const parseDay = k => {
+  const p = String(k || '').split('-').map(Number);
+  return (p.length === 3 && p.every(n => n > 0)) ? new Date(p[0], p[1] - 1, p[2]) : null;
+};
+
+/* Which calendar days the current run covers. Nothing new is stored for this:
+   a run of N ending on lastDay IS the last N days, so the week strip is read
+   back out of the two fields the streak already keeps. The cost is that it
+   only knows the current run — a week with a break in it shows the days since
+   the break, which is exactly the set the streak is counting. */
+function practicedDays() {
+  const set = new Set();
+  const last = parseDay(db.lastDay);
+  const run = db.streak || 0;
+  if (!last || run < 1) return set;
+  for (let i = 0; i < run; i++) set.add(dayKey(shiftDays(last, -i).getTime()));
+  return set;
+}
+
+/* Is the run still standing? Today counts, and so does yesterday — the day is
+   not over yet, so a streak last touched yesterday has not been broken, only
+   left unspent. That second case is the one worth being loud about. */
+const streakAlive = () => db.lastDay === dayKey(Date.now()) ||
+                          db.lastDay === dayKey(Date.now() - DAY);
+const doneToday = () => db.lastDay === dayKey(Date.now());
+const liveStreak = () => streakAlive() ? (db.streak || 0) : 0;
+
+/* Monday-first, because every calendar the four interface languages ship with
+   starts there. */
+function weekFromMonday() {
+  const now = new Date();
+  const monday = shiftDays(now, -((now.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => shiftDays(monday, i));
+}
+
+const TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>';
+
+function renderStreakSheet() {
+  const n = liveStreak();
+  const done = doneToday();
+  const wk = (I.T[lang] && I.T[lang].wk) || I.T.uz.wk;
+  const did = practicedDays();
+  const todayKey = dayKey(Date.now());
+
+  $('sk-n').textContent = n;
+  $('sk-lbl').textContent = t('streakLbl');
+  $('sk-hero').classList.toggle('cold', n === 0);
+
+  $('sk-week').innerHTML = weekFromMonday().map((d, i) => {
+    const k = dayKey(d.getTime());
+    const cls = did.has(k) ? ' done'
+              : k === todayKey ? ' today'
+              : d.getTime() > Date.now() ? ' ahead' : '';
+    return `<div class="sk-day${cls}" role="listitem">
+      <span class="sk-dow">${esc(wk[i])}</span>
+      <span class="sk-dot">${did.has(k) ? TICK_SVG : ''}</span>
+    </div>`;
+  }).join('');
+
+  /* One sentence, chosen by where you actually stand. The at-risk case is the
+     only one that asks for something, and it is the only one that can. */
+  $('sk-say').textContent =
+    n === 0    ? t('streakSay0')
+    : !done    ? t('streakSayRisk', { n })
+    : n === 1  ? t('streakSay1')
+    :            t('streakSayOn', { n });
 }
 
 /* ═══════════════ POMODORO ═══════════════
@@ -3430,6 +3509,7 @@ function openSheet(id) {
   s.hidden = false;
   requestAnimationFrame(() => s.classList.add('open'));
   if (id === 'pom-sheet') pomRender();
+  if (id === 'streak-sheet') renderStreakSheet();
   haptic('select');
 }
 function closeSheet(id) {
@@ -3438,6 +3518,10 @@ function closeSheet(id) {
   s.classList.remove('open');
   setTimeout(() => { s.hidden = true; }, reduceMotion ? 0 : 280);
 }
+
+$('btn-streak').addEventListener('click', () => openSheet('streak-sheet'));
+$('streak-scrim').addEventListener('click', () => closeSheet('streak-sheet'));
+$('sk-ok').addEventListener('click', () => closeSheet('streak-sheet'));
 
 $('btn-lang').addEventListener('click', () => openSheet('lang-sheet'));
 $('lang-scrim').addEventListener('click', () => closeSheet('lang-sheet'));
@@ -3453,6 +3537,7 @@ document.addEventListener('keydown', e => {
   if (!$('pom-over').hidden) { hidePomOver(); return; }
   closeSheet('lang-sheet');
   closeSheet('pom-sheet');
+  closeSheet('streak-sheet');
 });
 
 /* ───────────── theme ───────────── */
@@ -3520,5 +3605,6 @@ if (canSync()) syncNow();
 renderHome();
 $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
 requestAnimationFrame(() => movePill('home'));
+
 
 })();
