@@ -117,17 +117,31 @@ is the plumbing — an API key, an audio cache, storage — not the bill.
 One word each. The step number says which rung, the colour says how hard, and
 the object on the right says what the step actually is.
 
-**The objects are objects, not pictures of objects.** Each is built from two or
-three plain elements in a `preserve-3d` box under real `perspective`, so the
-depth between the layers is depth the browser computes rather than shading
-somebody drew: a stack of cards that turns on the spot, a tile with the question
-on one face and a tick on the other, a keycap that presses down into its own
-skirt. They are white, because the ground is already the colour and a second
-one here would be a third thing to read.
+**The objects are objects, not pictures of objects.** Each is built from plain
+elements in a `preserve-3d` box under real `perspective`, so the depth between
+the layers is depth the browser computes rather than shading somebody drew.
+They are white, because the ground is already the colour and a second one here
+would be a third thing to read.
 
-They move on the sheen's rhythm — a beat, then a long rest — staggered to the
-same 180ms cascade, so the row settles into one slow pulse rather than three
-loops fighting each other. Under `prefers-reduced-motion` all of it holds still.
+| | What it does |
+|---|---|
+| 1 | three cards stacked in depth, turning on the spot |
+| 2 | a tile with `?` on one face and a tick on the other, flipping |
+| 3 | **가**, written — ㄱ, then ㅏ's stem, then its bar |
+
+The third one is the point of the set. It does not display a letter, it *writes*
+one, in the order a hand puts the strokes down. Every path carries
+`pathLength="100"`, so one dash length fits all three strokes however long each
+really is and each can be timed by percentage instead of by being measured. They
+land in sequence, hold long enough to be read as a syllable, then lift together
+and the page starts again.
+
+All three share one **3.2s** beat and a 120ms stagger, so the row reads as a
+single pulse travelling down it rather than three loops fighting each other.
+
+Under `prefers-reduced-motion` everything holds still — and the writing icon is
+forced to `stroke-dashoffset:0`, because an undrawn path is an invisible one and
+stopping the animation would otherwise leave step three showing a blank tile.
 
 **The sheen runs on all three**, and fades as the ground darkens: a white wash
 lifts a dark surface far harder than a light one, so at a flat `.17` the sweep on

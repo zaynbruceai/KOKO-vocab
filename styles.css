@@ -361,9 +361,8 @@ body[data-dir="back"] .screen{animation-name:scInBack}
    ground is already the colour and a second colour here would be a third
    thing to read.
 
-   They move on the sheen's rhythm — a beat of motion, then a long rest — and
-   are staggered to the same cascade, so the whole row settles into one slow
-   pulse instead of three loops fighting each other. */
+   All three share one 3.2s beat and a 120ms stagger, so the row reads as one
+   pulse travelling down it rather than three loops fighting each other. */
 .cta-3d{
   flex:none;width:32px;height:32px;
   display:grid;place-items:center;
@@ -382,18 +381,18 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .cta:disabled .cta-3d{display:none}   /* the reason takes this slot instead */
 
 /* 1 — a stack of cards, turning on the spot */
-.d3-cards{animation:d3turn 6s var(--ease-out) 1.4s infinite}
+.d3-cards{animation:d3turn 3.2s var(--ease-out) .9s infinite}
 .d3-cards i{inset:auto;left:4px;top:0;width:16px;height:24px;border-radius:3.5px}
 .d3-cards i:nth-child(1){transform:translate3d(-5px,2px,-7px) rotate(-10deg);opacity:.5}
 .d3-cards i:nth-child(2){transform:translate3d(-2px,1px,-3.5px) rotate(-5deg);opacity:.74}
 @keyframes d3turn{
-  0%,68%,100%{transform:rotateY(-18deg) rotateX(9deg)}
-  17%{transform:rotateY(20deg) rotateX(9deg)}
-  42%{transform:rotateY(-18deg) rotateX(9deg)}
+  0%,62%,100%{transform:rotateY(-18deg) rotateX(9deg)}
+  22%{transform:rotateY(22deg) rotateX(9deg)}
+  46%{transform:rotateY(-18deg) rotateX(9deg)}
 }
 
 /* 2 — a tile with the question on one face and the answer on the other */
-.d3-flip{animation:d3flip 6s var(--sp-flip) 1.58s infinite}
+.d3-flip{animation:d3flip 3.2s var(--sp-flip) 1.02s infinite}
 .d3-flip i{backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .f-front{
   font-size:15px;font-weight:800;line-height:1;
@@ -405,23 +404,50 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;
 }
 @keyframes d3flip{
-  0%,66%,100%{transform:rotateY(0) rotateX(9deg)}
-  22%,44%{transform:rotateY(180deg) rotateX(9deg)}
+  0%,58%,100%{transform:rotateY(0) rotateX(9deg)}
+  20%,44%{transform:rotateY(180deg) rotateX(9deg)}
 }
 
-/* 3 — a keycap pressing down into its own skirt */
-.d3-key{transform:rotateX(26deg)}
-.k-skirt{transform:translateZ(-7px);background:rgba(255,255,255,.42);box-shadow:none}
-.k-top{
-  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
-  font-size:13px;font-weight:700;line-height:1;
-  color:color-mix(in srgb,var(--step-ink) 82%,#000);
-  animation:d3press 6s var(--sp-snap) 1.76s infinite;
+/* 3 — 가, written rather than displayed.
+   Every path carries pathLength="100", so one dash length fits all three
+   regardless of how long each stroke really is, and each stroke can be timed
+   by percentage instead of by measuring it. They land in the order a hand
+   writes them, hold long enough to be read as a syllable, then lift together
+   and the page starts again. */
+.d3-write{transform:rotateX(9deg) rotateY(-9deg);animation:d3lean 3.2s var(--ease-out) 1.14s infinite}
+.d3-write i{padding:1px}
+.w-ink{width:100%;height:100%;overflow:visible}
+.w-ink path{
+  fill:none;stroke:color-mix(in srgb,var(--step-ink) 82%,#000);
+  stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:100;stroke-dashoffset:100;
+  animation-duration:3.2s;animation-delay:1.14s;
+  animation-timing-function:ease-out;animation-iteration-count:infinite;
 }
-@keyframes d3press{
-  0%,64%,100%{transform:translateZ(0)}
-  13%{transform:translateZ(-5.5px)}
-  36%{transform:translateZ(0)}
+.w-ink .s1{animation-name:wr1}
+.w-ink .s2{animation-name:wr2}
+.w-ink .s3{animation-name:wr3}
+/* the nib travels, then the whole syllable lifts off at once */
+@keyframes wr1{
+  0%{stroke-dashoffset:100;opacity:1}
+  16%,72%{stroke-dashoffset:0;opacity:1}
+  84%,100%{stroke-dashoffset:0;opacity:0}
+}
+@keyframes wr2{
+  0%,18%{stroke-dashoffset:100;opacity:1}
+  30%,72%{stroke-dashoffset:0;opacity:1}
+  84%,100%{stroke-dashoffset:0;opacity:0}
+}
+@keyframes wr3{
+  0%,32%{stroke-dashoffset:100;opacity:1}
+  40%,72%{stroke-dashoffset:0;opacity:1}
+  84%,100%{stroke-dashoffset:0;opacity:0}
+}
+/* the page leans into the stroke, the way paper does under a hand */
+@keyframes d3lean{
+  0%,100%{transform:rotateX(9deg) rotateY(-9deg)}
+  40%{transform:rotateX(9deg) rotateY(4deg)}
+  72%{transform:rotateX(9deg) rotateY(-9deg)}
 }
 
 /* Pressing the button presses its object too — on the container, not on .d3:
@@ -1451,7 +1477,10 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
     transition-duration:.01ms !important;scroll-behavior:auto !important;
   }
   /* the step objects hold a still pose rather than snapping through one */
-  .cta::after,.tap-hint,.d3-cards,.d3-flip,.k-top{animation:none !important}
+  .cta::after,.tap-hint,.d3-cards,.d3-flip,.d3-write{animation:none !important}
+  /* and the syllable has to be finished, not caught mid-stroke — an undrawn
+     path is an invisible one, so without this the third step shows nothing */
+  .w-ink path{animation:none !important;stroke-dashoffset:0 !important;opacity:1 !important}
   /* the lean goes, but the card still has to follow a finger that is carrying
      it — direct manipulation is not the kind of motion this setting is about */
   .card-tilt{--tx:0deg !important;--ty:0deg !important;--ps:1 !important}
