@@ -3606,5 +3606,28 @@ renderHome();
 $('greet').textContent = userName ? t('greet') + ', ' + userName : t('greet');
 requestAnimationFrame(() => movePill('home'));
 
+/* ───────────── splash ─────────────
+   The animation, including the fade-out, belongs to CSS in index.html — it has
+   to, because a splash that needs JS to leave is a splash that traps the app
+   whenever JS fails. Nothing here is load-bearing. It waits for the fade the
+   stylesheet already scheduled, then takes the finished node out of the tree,
+   and lets an impatient tap cut the rest short. */
+(function () {
+  const sp = $('splash');
+  if (!sp) return;
+  let gone = false;
+  const drop = () => {
+    if (gone) return;
+    gone = true;
+    sp.classList.add('done');                  // in case a tap got here first
+    setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 240);
+  };
+  sp.addEventListener('animationend', e => { if (e.animationName === 'spOut') drop(); });
+  sp.addEventListener('pointerdown', drop);
+  /* animationend does not fire in a background tab, and a splash left standing
+     is the app left unusable — so this runs regardless, well after the CSS
+     timeline is spent. */
+  setTimeout(drop, 2600);
+})();
 
 })();

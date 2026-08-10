@@ -68,6 +68,7 @@ function loadAssets() {
         .update(raw).digest('hex').slice(0, 24) + '"',
       html: a.type.startsWith('text/html'),
     });
+    if (a.file === 'index.html') buildCSP(inlineHashes(raw));
   }
   ROUTES.set('/robots.txt', {
     type: 'text/plain; charset=utf-8',
@@ -80,21 +81,54 @@ function loadAssets() {
    X-Frame-Options is deliberately absent: it has no working allow-list value,
    and Telegram Web runs the Mini App inside an iframe on web.telegram.org.
    frame-ancestors below does the same job with the precision this needs. */
-const CSP = [
-  "default-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "object-src 'none'",
-  "worker-src 'none'",
-  "frame-ancestors https://web.telegram.org https://*.telegram.org https://telegram.org",
-  "script-src 'self' https://telegram.org",
-  "style-src 'self' https://fonts.googleapis.com",
-  "font-src https://fonts.gstatic.com",
-  // Telegram serves profile photos from several CDN hosts that change over time
-  "img-src 'self' data: https:",
-  "connect-src 'self'",
-  "manifest-src 'self'",
-].join('; ');
+/* index.html carries two inline blocks that have to run before any external
+   file has arrived: the theme bootstrap, which decides the colour of the first
+   paint, and the splash's own stylesheet. A default CSP refuses both.
+
+   The fix is emphatically not 'unsafe-inline' — that permits every inline
+   block on the page, including one an injection managed to write, which is the
+   whole attack this policy exists to stop. Pinning the sha256 of the exact
+   bytes permits these two and nothing else; a single edited character stops
+   matching and is refused like anything else.
+
+   The digests are taken from the file at boot rather than written down here.
+   A hash pasted into a config goes stale the moment the markup is touched, and
+   it fails silently — the page still serves, the splash simply never runs. */
+function inlineHashes(html) {
+  const sha = s => "'sha256-" + require('crypto')
+    .createHash('sha256').update(s, 'utf8').digest('base64') + "'";
+  const src = html.toString('utf8');
+  const out = { script: [], style: [] };
+  let m;
+  const scripts = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  while ((m = scripts.exec(src))) {
+    if (/\bsrc\s*=/i.test(m[1])) continue;      // external file, already covered by 'self'
+    out.script.push(sha(m[2]));
+  }
+  const styles = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  while ((m = styles.exec(src))) out.style.push(sha(m[1]));
+  return out;
+}
+
+let CSP = '';
+
+function buildCSP(h) {
+  CSP = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "object-src 'none'",
+    "worker-src 'none'",
+    "frame-ancestors https://web.telegram.org https://*.telegram.org https://telegram.org",
+    ["script-src 'self' https://telegram.org"].concat(h.script).join(' '),
+    ["style-src 'self' https://fonts.googleapis.com"].concat(h.style).join(' '),
+    "font-src https://fonts.gstatic.com",
+    // Telegram serves profile photos from several CDN hosts that change over time
+    "img-src 'self' data: https:",
+    "connect-src 'self'",
+    "manifest-src 'self'",
+  ].join('; ');
+}
 
 function secure(res, https) {
   res.setHeader('Content-Security-Policy', CSP);

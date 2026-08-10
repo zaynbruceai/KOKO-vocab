@@ -12,8 +12,106 @@
 <link rel="stylesheet" href="styles.css?v=0a122046">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
+<!-- The theme, before anything is drawn rather than after.
+     app.js is the last thing in the document, so a dark-theme user used to get
+     a white page for as long as it took to parse and run — a flash on every
+     single launch. The splash makes that unmissable, because it would light up
+     white and then snap to black under the cards. Reading the one value the
+     first paint depends on here costs a few hundred microseconds and settles
+     it. app.js still owns the theme; this only stops it arriving late. -->
+<script>
+(function () {
+  try {
+    var raw = localStorage.getItem('koko.v1');
+    var t = raw ? JSON.parse(raw).theme : null;
+    if (t !== 'dark' && t !== 'light') return;          // the markup default stands
+    document.documentElement.setAttribute('data-theme', t);
+    var m = document.querySelector('meta[name=theme-color]');
+    if (m) m.setAttribute('content', t === 'dark' ? '#000000' : '#FFFFFF');
+  } catch (e) {/* private mode, blocked storage — the default is fine */}
+})();
+</script>
+
+<!-- ══════════════════ SPLASH ══════════════════
+     Inline, and deliberately self-contained: this is the first thing on the
+     screen, so it cannot be waiting on styles.css to know what it looks like.
+     Every value it needs is either written here or read from styles.css with a
+     literal fallback behind it.
+
+     The animation is CSS from end to end, including its own disappearance. If
+     app.js never runs — a syntax error, a failed request, an old browser — the
+     splash still clears itself and the page underneath is reachable. JS only
+     removes the dead node afterwards and lets a tap cut it short. -->
+<style>
+#splash{
+  position:fixed;inset:0;z-index:200;
+  display:grid;place-items:center;
+  background:#FFFFFF;
+  animation:spOut 280ms ease 1100ms forwards;
+}
+html[data-theme="dark"] #splash{background:#000000}
+@keyframes spOut{to{opacity:0;visibility:hidden}}
+/* JS took it away early — a tap, or boot finishing first */
+#splash.done{animation:none;opacity:0;visibility:hidden;transition:opacity 200ms ease}
+
+.sp-mark{display:flex;gap:12px}
+/* the entry and the flip are two different transforms on one element, and one
+   animation would win the whole timeline. So the card carries the arrival and
+   the face inside it carries the turn. */
+.sp-card{
+  width:74px;height:96px;perspective:620px;
+  animation:spIn 420ms cubic-bezier(.2,1.5,.4,1) both;
+}
+.sp-card:nth-child(2){animation-delay:70ms}
+.sp-flip{
+  position:relative;display:block;width:100%;height:100%;
+  transform-style:preserve-3d;
+  animation:spFlip 480ms cubic-bezier(.16,1,.3,1) 540ms both;
+}
+.sp-card:nth-child(2) .sp-flip{animation-delay:620ms}
+.sp-flip i{
+  position:absolute;inset:0;display:grid;place-items:center;
+  border-radius:15px;
+  background:var(--brand,#F97316);color:#FFFFFF;
+  /* <i> to match the card faces elsewhere in this app — but those hold shapes,
+     and these hold letters, so the element's own italic has to go or the mark
+     ships as a synthesized oblique */
+  font-style:normal;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  box-shadow:0 14px 32px -12px rgba(249,115,22,.7);
+}
+/* the system Korean faces first — Noto Sans KR is a network away and the
+   splash is over before it could arrive */
+.sp-f{
+  font-family:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;
+  font-size:36px;font-weight:700;line-height:1;
+}
+.sp-b{
+  font-size:29px;font-weight:800;letter-spacing:-.02em;line-height:1;
+  transform:rotateY(180deg);
+}
+@keyframes spIn{from{opacity:0;transform:translateY(18px) scale(.72)}to{opacity:1;transform:none}}
+@keyframes spFlip{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
+
+/* Motion is the whole point of a splash, so with it turned off there is no
+   reason to keep one on screen: show the mark at rest — already turned, so it
+   reads KOKO — and get out of the way. */
+@media (prefers-reduced-motion:reduce){
+  #splash{animation:spOut 180ms ease 400ms forwards}
+  .sp-card{animation:none}
+  .sp-flip{animation:none;transform:rotateY(180deg)}
+}
+</style>
+
 </head>
 <body>
+
+<div id="splash" aria-hidden="true">
+  <div class="sp-mark">
+    <span class="sp-card"><span class="sp-flip"><i class="sp-f">코</i><i class="sp-b">KO</i></span></span>
+    <span class="sp-card"><span class="sp-flip"><i class="sp-f">코</i><i class="sp-b">KO</i></span></span>
+  </div>
+</div>
 
 <div id="app">
 
@@ -705,6 +803,6 @@
 <div id="print-sheet" aria-hidden="true"></div>
 
 <script src="i18n.js?v=916cfb0d"></script>
-<script src="app.js?v=e9817a6f"></script>
+<script src="app.js?v=77ed7f1c"></script>
 </body>
 </html>
