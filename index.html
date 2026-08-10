@@ -429,6 +429,15 @@
           <button data-theme-set="light" data-i18n="setLight">Yorug'</button>
         </div>
       </div>
+      <!-- one switch for every sound the app makes, answers and timer bell
+           alike: someone silencing the app in a meeting means all of it -->
+      <div class="set-row">
+        <span data-i18n="setSound">Ovoz</span>
+        <div class="seg" id="seg-sfx" role="group">
+          <button data-sfx="1" data-i18n="setSoundOn">Yoniq</button>
+          <button data-sfx="0" data-i18n="setSoundOff">O'chiq</button>
+        </div>
+      </div>
       <div class="set-row">
         <span data-i18n="setLang">Til</span>
         <button class="link-row" id="btn-lang">
@@ -816,7 +825,7 @@
 <!-- filled only while printing -->
 <div id="print-sheet" aria-hidden="true"></div>
 
-<script src="i18n.js?v=916cfb0d"></script>
-<script src="app.js?v=68b0c98f"></script>
+<script src="i18n.js?v=0a851999"></script>
+<script src="app.js?v=44e1dd16"></script>
 </body>
 </html>

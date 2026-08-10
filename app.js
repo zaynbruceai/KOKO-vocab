@@ -119,6 +119,7 @@ const DEFAULTS = {
   streak: 0, lastDay: '',
   pomCount: 0, focusMin: 25, restMin: 5,
   kbNative: false,       // step three: type on the phone's own keyboard instead
+  sfx: true,             // answer sounds — on, because most people never open Settings
   name: '', emoji: ''
 };
 let db = Object.assign({}, DEFAULTS);
@@ -1236,6 +1237,9 @@ function gradeCard(g, swiped) {
   stats.total++;
   if (g === 'direct') stats.direct++;
   haptic('impact', g === 'fail' ? 'rigid' : 'medium');
+  /* three grades here, two sounds: "via the image" is still a recall, so it
+     gets the same yes as an unaided one. The tone is not a score. */
+  sfx(g === 'fail' ? 'wrong' : 'right');
 
   const btn = document.querySelector('.g[data-g="' + g + '"]');
   if (btn && !reduceMotion) restart(btn, 'chosen');
@@ -1297,6 +1301,7 @@ function finishSession() {
   // after the other two — not the same thing, so not the same word
   $('d-direct-lbl').textContent = t(sessionMode === 'review' ? 'dDirect' : 'dCorrect');
   haptic('notify', 'success');
+  sfx('finish');
   go('done');
   $('d-total').textContent = '0';
   $('d-direct').textContent = '0';
@@ -1528,6 +1533,7 @@ function answerQuiz(i) {
   });
 
   haptic('notify', right ? 'success' : 'error');
+  sfx(right ? 'right' : 'wrong');
   applyGrade(c, right ? 'direct' : 'fail');
   touchStreak();
   stats.total++;
@@ -1859,6 +1865,7 @@ function checkType(gaveUp) {
   $('tp-check').disabled = true;
   $('tp-skip').disabled = true;
   haptic('notify', right ? 'success' : 'error');
+  sfx(right ? 'right' : 'wrong');
   applyGrade(c, right ? 'direct' : 'fail');
   touchStreak();
   stats.total++;
@@ -2049,32 +2056,80 @@ const mmss = ms => {
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
 };
 
-/* a soft bell built from oscillators — no audio files, and deliberately
-   gentle: a harsh alarm makes people dread the timer */
+/* ═══════════════ SOUND ═══════════════
+   Everything audible in the app is built here out of oscillators. Nothing is
+   loaded: the CSP is default-src 'none' with no media-src, so an <audio> file
+   would be refused outright, while an oscillator is not a resource and needs
+   no policy, no route and no bytes over the wire. It also leaves the pitch and
+   the length as numbers that can be tuned rather than baked into a file.
+
+   Two things silence all of it for a lot of people, both on purpose. A context
+   cannot start until the user has touched something — every caller is inside a
+   tap — and in a Telegram WebView it answers to the phone's physical silent
+   switch. Neither is worth fighting: sound is the third channel behind the
+   colour of the room and the haptic, and it never carries meaning alone.
+   ═════════════════════════════════════ */
 let actx = null;
 function audioReady() {
+  if (!db.sfx) return;               // one switch, and it means all sound
   try {
     if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
   } catch (e) { actx = null; }
 }
-function chime(rising) {
+
+/* One note. The ramp in stops it clicking and the ramp out stops it thudding —
+   a square-edged envelope is most of what makes a synthesised beep sound
+   cheap. Exponential ramps cannot reach zero, hence the near-silent ends. */
+function tone(freq, at, dur, peak) {
+  /* Checked here and not only in audioReady: once a context exists it stays,
+     so someone who turns the sound off mid-session would still be heard if
+     this leaned on actx being null. */
+  if (!db.sfx) return;
   audioReady();
   if (!actx) return;
+  try {
+    const t0 = actx.currentTime + at;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(peak, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  } catch (e) {/* a context that died mid-session is not worth a crash */}
+}
+
+/* Answer sounds are quiet on purpose: they have to survive being heard twenty
+   times in a session without becoming the thing you notice. */
+const SFX = {
+  // two notes rising a fifth — the shape everything already reads as "yes"
+  right:  () => { tone(659.25, 0, 0.09, 0.05); tone(987.77, 0.05, 0.12, 0.045); },
+  /* One soft low note, and that is all of it. A buzzer would teach people to
+     practise less so they hear it less, which is the opposite of the job here.
+     This says "not that one", not "WRONG". */
+  wrong:  () => tone(220, 0, 0.15, 0.045),
+  /* The one allowed to be a flourish. It fires once at the end of a session,
+     so unlike a per-answer sound it never wears out — and this is where the
+     payoff actually lands.
+
+     It waits 0.18s because the last card is graded on the way in: without the
+     gap the answer's own two notes and these four start on the same tick and
+     arrive as one six-note smear. This way the ding lands, decays, and then
+     the session is over. */
+  finish: () => [523.25, 659.25, 783.99, 1046.50]
+                  .forEach((f, i) => tone(f, 0.18 + i * 0.07, 0.28, 0.045)),
+};
+const sfx = name => { const f = SFX[name]; if (f) f(); };
+
+/* the timer's bell, louder and longer than an answer because it has to reach
+   someone who stopped looking at the screen — but still soft, since a harsh
+   alarm makes people dread the timer */
+function chime(rising) {
   const notes = rising ? [523.25, 659.25, 783.99] : [659.25, 523.25];  // C-E-G up, E-C down
   notes.forEach((f, i) => {
-    const t0 = actx.currentTime + i * 0.17;
-    const mk = (freq, peak, dur) => {
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = 'sine'; o.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(peak, t0 + 0.014);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      o.connect(g); g.connect(actx.destination);
-      o.start(t0); o.stop(t0 + dur + 0.05);
-    };
-    mk(f, 0.15, 1.5);
-    mk(f * 2.01, 0.045, 0.8);   // a second partial reads as a bell, not a beep
+    tone(f, i * 0.17, 1.5, 0.15);
+    tone(f * 2.01, i * 0.17, 0.8, 0.045);   // a second partial reads as a bell, not a beep
   });
 }
 
@@ -2334,6 +2389,8 @@ function renderSettings() {
     b.classList.toggle('on', +b.dataset.focus === (db.focusMin || 25)));
   document.querySelectorAll('#seg-rest button').forEach(b =>
     b.classList.toggle('on', +b.dataset.rest === (db.restMin || 5)));
+  document.querySelectorAll('#seg-sfx button').forEach(b =>
+    b.classList.toggle('on', (b.dataset.sfx === '1') === (db.sfx !== false)));
 }
 
 $('btn-name').addEventListener('click', () => {
@@ -2351,6 +2408,17 @@ $('seg-theme').addEventListener('click', e => {
   if (!b) return;
   db.theme = b.dataset.themeSet; saveNow();
   applyTheme(db.theme); renderSettings(); haptic('select');
+});
+$('seg-sfx').addEventListener('click', e => {
+  const b = e.target.closest('[data-sfx]');
+  if (!b) return;
+  db.sfx = b.dataset.sfx === '1'; saveNow();
+  renderSettings(); haptic('select');
+  /* Play the thing that was just switched on. It answers the only question the
+     row raises — what does it sound like — and it is also the tap that unlocks
+     the audio context, so the first real answer sound is not the one lost to
+     the browser's gesture rule. */
+  if (db.sfx) sfx('right');
 });
 $('seg-focus').addEventListener('click', e => {
   const b = e.target.closest('[data-focus]');
@@ -2919,6 +2987,8 @@ function impRestore() {
     next.streak = clampInt(next.streak, 0, 1e6, 0);
     next.pomCount = clampInt(next.pomCount, 0, 1e7, 0);
     next.lastDay = clampStr(next.lastDay, 10);
+    // absent means an older backup, which predates the setting — so: on
+    next.sfx = next.sfx !== false;
 
     const before = db;
     db = next;
@@ -3228,7 +3298,7 @@ function pruneTombstones() {
 }
 
 const SETTING_KEYS = ['theme', 'lang', 'streak', 'lastDay', 'pomCount',
-                      'focusMin', 'restMin', 'name', 'emoji', 'nextSeq'];
+                      'focusMin', 'restMin', 'name', 'emoji', 'nextSeq', 'sfx'];
 const settingsOf = d => {
   const o = {};
   SETTING_KEYS.forEach(k => { o[k] = d[k]; });
@@ -3356,6 +3426,8 @@ function adoptSettings(s) {
   db.lastDay = (s.lastDay && String(s.lastDay).length <= 10) ? s.lastDay : db.lastDay;
   db.focusMin = clampInt(s.focusMin, 1, 180, db.focusMin);
   db.restMin = clampInt(s.restMin, 1, 120, db.restMin);
+  // only adopt a decision the other device actually recorded
+  if (typeof s.sfx === 'boolean') db.sfx = s.sfx;
   if (db.theme !== before.theme && db.theme) applyTheme(db.theme);
   if (db.lang !== before.lang && db.lang) applyLang(db.lang);
 }
