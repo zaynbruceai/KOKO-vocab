@@ -3541,9 +3541,17 @@ document.addEventListener('keydown', e => {
 });
 
 /* ───────────── theme ───────────── */
+/* The splash paints one orange field over everything, and the host's chrome
+   has to agree with it while it is up — a white header above an orange screen
+   is the seam the field was meant to avoid. So the theme's real colour is held
+   back until the splash clears, which is the one moment applyTheme is called
+   again for no other reason. */
+const SPLASH_BG = '#F97316';
+let splashUp = !!document.getElementById('splash');
+
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
-  const bg = t === 'dark' ? '#000000' : '#FFFFFF';
+  const bg = splashUp ? SPLASH_BG : (t === 'dark' ? '#000000' : '#FFFFFF');
   document.querySelector('meta[name=theme-color]').setAttribute('content', bg);
   if (tg && atLeast('6.1')) {
     try { tg.setHeaderColor(bg); tg.setBackgroundColor(bg); } catch (e) {}
@@ -3619,6 +3627,8 @@ requestAnimationFrame(() => movePill('home'));
   const drop = () => {
     if (gone) return;
     gone = true;
+    splashUp = false;
+    applyTheme(db.theme || 'light');           // the chrome goes back to the theme
     sp.classList.add('done');                  // in case a tap got here first
     setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 240);
   };

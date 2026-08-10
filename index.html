@@ -15,41 +15,50 @@
 <!-- The theme, before anything is drawn rather than after.
      app.js is the last thing in the document, so a dark-theme user used to get
      a white page for as long as it took to parse and run — a flash on every
-     single launch. The splash makes that unmissable, because it would light up
-     white and then snap to black under the cards. Reading the one value the
-     first paint depends on here costs a few hundred microseconds and settles
-     it. app.js still owns the theme; this only stops it arriving late. -->
+     single launch. The splash hides the flash but does not fix it: the app is
+     being painted underneath the whole time, and the fade would hand over to a
+     white screen that then snaps to black. Reading the one value the first
+     paint depends on here costs a few hundred microseconds and settles it.
+     app.js still owns the theme; this only stops it arriving late. -->
 <script>
 (function () {
   try {
     var raw = localStorage.getItem('koko.v1');
     var t = raw ? JSON.parse(raw).theme : null;
-    if (t !== 'dark' && t !== 'light') return;          // the markup default stands
-    document.documentElement.setAttribute('data-theme', t);
-    var m = document.querySelector('meta[name=theme-color]');
-    if (m) m.setAttribute('content', t === 'dark' ? '#000000' : '#FFFFFF');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   } catch (e) {/* private mode, blocked storage — the default is fine */}
+  /* The splash is a full orange field, so the chrome above it is orange too —
+     otherwise a white bar sits over an orange screen for the whole animation.
+     app.js hands this back to the theme the moment the splash clears. */
+  try {
+    var m = document.querySelector('meta[name=theme-color]');
+    if (m) m.setAttribute('content', '#F97316');
+  } catch (e) {}
 })();
 </script>
 
 <!-- ══════════════════ SPLASH ══════════════════
      Inline, and deliberately self-contained: this is the first thing on the
      screen, so it cannot be waiting on styles.css to know what it looks like.
-     Every value it needs is either written here or read from styles.css with a
-     literal fallback behind it.
+     Since the field stopped following the theme, every value it needs is
+     written right here and it reads nothing from the stylesheet at all.
 
      The animation is CSS from end to end, including its own disappearance. If
      app.js never runs — a syntax error, a failed request, an old browser — the
      splash still clears itself and the page underneath is reachable. JS only
      removes the dead node afterwards and lets a tap cut it short. -->
 <style>
+/* One orange field in both themes. This is the brand moment rather than a
+   page, so it does not take the theme's background — which also means the
+   splash now depends on styles.css for nothing at all. The cost is a visible
+   cut at the end instead of a dissolve: the fade crosses from orange to
+   whatever the app is. That is what the field buys. */
 #splash{
   position:fixed;inset:0;z-index:200;
   display:grid;place-items:center;
-  background:#FFFFFF;
+  background:#F97316;
   animation:spOut 280ms ease 1100ms forwards;
 }
-html[data-theme="dark"] #splash{background:#000000}
 @keyframes spOut{to{opacity:0;visibility:hidden}}
 /* JS took it away early — a tap, or boot finishing first */
 #splash.done{animation:none;opacity:0;visibility:hidden;transition:opacity 200ms ease}
@@ -72,13 +81,18 @@ html[data-theme="dark"] #splash{background:#000000}
 .sp-flip i{
   position:absolute;inset:0;display:grid;place-items:center;
   border-radius:15px;
-  background:var(--brand,#F97316);color:#FFFFFF;
+  /* White card, and the letters are the field showing through it rather than a
+     third colour — the same reading the step-two tile already uses, turned
+     over. So the type is the exact orange behind the card, not near it. */
+  background:#FFFFFF;color:#F97316;
   /* <i> to match the card faces elsewhere in this app — but those hold shapes,
      and these hold letters, so the element's own italic has to go or the mark
      ships as a synthesized oblique */
   font-style:normal;
   backface-visibility:hidden;-webkit-backface-visibility:hidden;
-  box-shadow:0 14px 32px -12px rgba(249,115,22,.7);
+  /* an orange glow on an orange field is nothing; the card is lifted off it
+     with the shadow that ground would actually cast */
+  box-shadow:0 14px 32px -12px rgba(112,40,4,.5);
 }
 /* the system Korean faces first — Noto Sans KR is a network away and the
    splash is over before it could arrive */
@@ -803,6 +817,6 @@ html[data-theme="dark"] #splash{background:#000000}
 <div id="print-sheet" aria-hidden="true"></div>
 
 <script src="i18n.js?v=916cfb0d"></script>
-<script src="app.js?v=77ed7f1c"></script>
+<script src="app.js?v=68b0c98f"></script>
 </body>
 </html>
