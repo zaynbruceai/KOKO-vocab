@@ -517,14 +517,18 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
    It wears --tone-1, the colour of the step it sends the word back to. */
 .chip-forgot{
   position:relative;
-  background:color-mix(in srgb,var(--tone-1) 20%,transparent);
-  color:var(--tone-1);
+  /* --no, the colour of a wrong answer, which is what this says. Kept to 12%:
+     the type on it is the same red, and past about 12% over white that pairing
+     falls under 4.5:1. A slight wash is also all it needs — every row in this
+     box carries one, and a stronger field would read as an alarm. */
+  background:color-mix(in srgb,var(--no) 12%,transparent);
+  color:var(--no);
   transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast);
 }
 .chip-forgot::after{content:"";position:absolute;inset:-12px -3px}
 .chip-forgot:active{
   transform:scale(.9);
-  background:color-mix(in srgb,var(--tone-1) 36%,transparent);
+  background:color-mix(in srgb,var(--no) 22%,transparent);
 }
 .row-del{
   width:44px;height:44px;display:grid;place-items:center;flex:none;
@@ -1552,11 +1556,14 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
    leaves nothing louder for the action that cannot be undone. */
 .forgot-all{
   margin-bottom:var(--sp-3);
-  color:var(--tone-1);
-  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tone-1) 28%,transparent);
+  /* a shade lighter than the chips it sits above: this is one wide field
+     rather than a word-sized one, and the same tint reads heavier at that size */
+  background:color-mix(in srgb,var(--no) 10%,transparent);
+  color:var(--no);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--no) 26%,transparent);
 }
-.forgot-all .ico{color:var(--tone-1)}
-.forgot-all:active{background:color-mix(in srgb,var(--tone-1) 12%,transparent)}
+.forgot-all .ico{color:var(--no)}
+.forgot-all:active{background:color-mix(in srgb,var(--no) 18%,transparent)}
 .set-block .help{margin-top:var(--sp-2)}
 
 /* ---------- pomodoro dial ---------- */
