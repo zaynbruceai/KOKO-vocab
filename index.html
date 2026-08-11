@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=cc195d34">
+<link rel="stylesheet" href="styles.css?v=7f5626aa">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <!-- The theme, before anything is drawn rather than after.
@@ -815,6 +815,12 @@
   </div>
 </div>
 
+<!-- The mid-session cheer. One element for all three steps: they never run at
+     once, and it is fixed to the window rather than to any of them, so it sits
+     under the progress bar wherever you are without each screen owning a copy.
+     role=status so a screen reader hears it without the focus moving. -->
+<div class="cheer" id="cheer" role="status" aria-live="polite" hidden></div>
+
 <!-- the room takes the colour of the answer while a card is being swiped: the
      first fills the space behind the card, the second passes in front of it -->
 <div class="swipe-tint" id="swipe-tint" aria-hidden="true"></div>
@@ -825,7 +831,7 @@
 <!-- filled only while printing -->
 <div id="print-sheet" aria-hidden="true"></div>
 
-<script src="i18n.js?v=0a851999"></script>
-<script src="app.js?v=44e1dd16"></script>
+<script src="i18n.js?v=7a84a0ae"></script>
+<script src="app.js?v=1f6a144f"></script>
 </body>
 </html>

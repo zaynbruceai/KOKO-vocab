@@ -730,10 +730,88 @@ $('f-scene').addEventListener('input', markTog);
    REVIEW SESSION
    ══════════════════════════════════════════════ */
 let queue = [], idx = 0, flipped = false, busy = false, flipGuard = 0;
-let stats = { total: 0, direct: 0, startedAt: 0 };
+/* run  — how many right in a row, reset by a miss
+   said — milestones already spoken, so none of them fires twice */
+const newStats = () => ({ total: 0, direct: 0, startedAt: Date.now(),
+                          run: 0, said: {}, lastCheerAt: 0 });
+let stats = newStats();
 /* the two steps share the done screen and the stats behind it, and they never
    run at once — this is which of them the numbers belong to */
 let sessionMode = 'review';
+
+/* ═══════════════ MID-SESSION CHEERS ═══════════════
+   A session is a list of questions, and a list is a thing you get through.
+   These are the few moments where the app looks up and says something — the
+   difference between grinding and getting somewhere.
+
+   Restraint is the whole design. Something that fires on every third answer
+   stops being a reward and becomes furniture you learn to ignore, so a full
+   twenty-card session earns at most four of these and usually two. They also
+   only ever land on a right answer: "halfway there" immediately after a miss
+   reads as the app not paying attention.
+   ═════════════════════════════════════════════════ */
+const RUN_AT = [5, 12, 20];        // runs worth remarking on
+const HALF_MIN = 10;               // shorter than this and a middle means nothing
+const CHEER_GAP = 3;               // answers that must pass between two of these
+
+let cheerTimer = 0;
+
+function cheer(msg) {
+  const el = $('cheer');
+  el.textContent = msg;
+  el.hidden = false;
+  // restart the animation even if one is still running
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  haptic('impact', 'light');
+  sfx('cheer');
+  clearTimeout(cheerTimer);
+  cheerTimer = setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => { el.hidden = true; }, reduceMotion ? 0 : 260);
+  }, reduceMotion ? 1100 : 1500);
+}
+
+/* Called once per graded answer, from all three steps. `done` and `len` are
+   whatever that step is already showing in its own counter, so the halfway
+   mark means the same thing everywhere. */
+function cheerCheck(right, done, len) {
+  if (!right) { stats.run = 0; return; }
+  stats.run++;
+
+  /* Two of these on consecutive answers is worse than one: they stop reading
+     as moments and start reading as chatter. The halfway mark is the one that
+     yields, because its condition stays true — it simply lands a little later,
+     and "halfway" is still honest a couple of answers past the middle. A run
+     milestone suppressed here is lost, which is fine: the only thing that can
+     suppress it is a cheer the user just saw. */
+  const tooSoon = stats.lastCheerAt && done - stats.lastCheerAt < CHEER_GAP;
+
+  if (RUN_AT.indexOf(stats.run) >= 0 && !stats.said['r' + stats.run] && !tooSoon) {
+    stats.said['r' + stats.run] = 1;
+    stats.lastCheerAt = done;
+    cheer(t('cheerRun', { n: stats.run }));
+    return;
+  }
+  /* Deferred while a run is one answer away, so the earned one gets the slot
+     and this one takes the next. */
+  const runNext = RUN_AT.indexOf(stats.run + 1) >= 0;
+  if (!stats.said.half && !tooSoon && !runNext && len >= HALF_MIN && done * 2 >= len) {
+    stats.said.half = 1;
+    stats.lastCheerAt = done;
+    cheer(t('cheerHalf'));
+  }
+}
+
+/* a session that ends mid-cheer should not leave one hanging over the done
+   screen, and a new session must not inherit the last one's */
+function clearCheer() {
+  clearTimeout(cheerTimer);
+  const el = $('cheer');
+  el.classList.remove('show');
+  el.hidden = true;
+}
 
 const cardInner = $('card-inner');
 const cardTilt = $('card-tilt');
@@ -746,7 +824,8 @@ function startSession() {
   if (!queue.length) { toast(t('tNothing')); return; }
   idx = 0;
   sessionMode = 'review';
-  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  stats = newStats();
+  clearCheer();
   go('review');
   showCard(true);
 }
@@ -1247,6 +1326,10 @@ function gradeCard(g, swiped) {
   // eslay olmagan so'z shu mashq ichida yana qaytadi
   if (g === 'fail' && queue.length < SESSION_MAX + 6) queue.push(c);
 
+  /* after the re-queue, so the length this measures against is the length the
+     counter is about to show — a missed card makes the session longer */
+  cheerCheck(g !== 'fail', idx + 1, queue.length);
+
   busy = true;
   cardLift.classList.remove('in', 'flipping');
   /* a swiped card is already on its way out sideways; the scripted exit would
@@ -1292,6 +1375,7 @@ function fireBurst(id) {
 
 function finishSession() {
   clearTimeout(qz.timer); clearTimeout(tp.timer);
+  clearCheer();          // nothing left hanging over the done screen
   const mins = Math.max(1, Math.round((Date.now() - stats.startedAt) / 60000));
   const well = stats.direct >= stats.total * 0.6;
   const praise = { review: ['doneOk', 'doneGood'], quiz: ['quizOk', 'quizGood'],
@@ -1446,7 +1530,8 @@ function startQuiz() {
   // which direction question one runs in; they alternate from there
   qz.flip = Math.random() < 0.5 ? 1 : 0;
   sessionMode = 'quiz';
-  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  stats = newStats();
+  clearCheer();
   go('quiz');
   showQuestion();
 }
@@ -1549,6 +1634,7 @@ function answerQuiz(i) {
 
   // a word that was missed comes back before the session is over
   if (!right && qz.queue.length < SESSION_MAX + 6) qz.queue.push(c);
+  cheerCheck(right, qz.idx + 1, qz.queue.length);
 
   qz.timer = setTimeout(() => { qz.idx++; showQuestion(); },
     reduceMotion ? 350 : (right ? 760 : 1900));
@@ -1812,7 +1898,8 @@ function startTyping() {
   clearTimeout(tp.timer);
   tp.queue = q; tp.idx = 0; tp.now = null; tp.locked = false; tp.shift = false;
   sessionMode = 'type';
-  stats = { total: 0, direct: 0, startedAt: Date.now() };
+  stats = newStats();
+  clearCheer();
   paintShift();
   paintKbMode();
   go('type');
@@ -1890,6 +1977,7 @@ function checkType(gaveUp) {
 
   // a word that could not be spelled comes back before the session is over
   if (!right && tp.queue.length < SESSION_MAX + 6) tp.queue.push(c);
+  cheerCheck(right, tp.idx + 1, tp.queue.length);
 
   tp.timer = setTimeout(() => { tp.idx++; showType(); },
     reduceMotion ? 400 : (right ? 900 : 2600));
@@ -2109,6 +2197,11 @@ const SFX = {
      practise less so they hear it less, which is the opposite of the job here.
      This says "not that one", not "WRONG". */
   wrong:  () => tone(220, 0, 0.15, 0.045),
+  /* Between the two: brighter than an answer because it is rarer, shorter than
+     the ending because the session is not over. It lands on top of the answer's
+     own sound, so it is pitched above it rather than across it. */
+  cheer:  () => [783.99, 1046.50, 1318.51]
+                  .forEach((f, i) => tone(f, 0.06 + i * 0.055, 0.16, 0.04)),
   /* The one allowed to be a flourish. It fires once at the end of a session,
      so unlike a per-answer sound it never wears out — and this is where the
      payoff actually lands.
@@ -2892,13 +2985,22 @@ const normKo = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 /* You usually notice a bad import from the deck, not from the result panel —
    so coming back to an untouched Import screen keeps the panel, and Undo. */
 function impEnter() {
-  if (impBatch && impLast && !$('imp-text').value.trim()) { impShowResult(); return; }
+  if (impBatch && impLast && !$('imp-text').value.trim()) { impShowResult(true); return; }
   impPreview();
 }
 
-function impShowResult() {
+/* keepPicker: arriving back here is a request to import something, so the box
+   comes with the panel. Landing here straight off an import is not, so it does
+   not — that moment belongs to the outcome.
+
+   Hiding it unconditionally made this a dead end. impEnter shows this panel on
+   every arrival while impBatch is set; the panel offers only Undo and My words;
+   and the single line that clears impBatch is an input handler on the textarea
+   that had just been hidden. One import per launch, with no way back to the box
+   short of undoing the import or restarting the app. */
+function impShowResult(keepPicker) {
   if (!impLast) return;
-  $('imp-in').hidden = true;          // the picker has done its job; show the outcome
+  $('imp-in').hidden = !keepPicker;
   $('imp-prev').hidden = true;
   $('imp-acts').hidden = true;
   $('imp-res').hidden = false;
@@ -3394,6 +3496,15 @@ async function readChunks(n) {
 }
 
 async function pushAll() {
+  /* The revision is read with the snapshot it describes, not after the upload.
+     Reading it at the end counted a word added mid-flight as already sent:
+     syncedRev caught up to a rev whose card had never been in the payload,
+     localChanged went false, and it was never pushed. It survived locally
+     until the cloud next changed anywhere else, at which point the one-sided
+     branch replaced the deck wholesale and it was gone. Read here instead, a
+     word arriving mid-upload simply leaves rev ahead of syncedRev, and the
+     next sync carries it. */
+  const rev = db.rev || 0;
   const json = JSON.stringify(db.cards);
   const chunks = [];
   for (let i = 0; i < json.length; i += CS_VALUE_MAX) chunks.push(json.slice(i, i + CS_VALUE_MAX));
@@ -3407,11 +3518,11 @@ async function pushAll() {
 
   pruneTombstones();
   await csSet(CS_META, JSON.stringify({
-    v: 1, rev: db.rev || 0, n: chunks.length, at: Date.now(),
+    v: 1, rev: rev, n: chunks.length, at: Date.now(),
     s: settingsOf(db), del: db.del || [],
   }));
   db.cloudChunks = chunks.length;
-  db.syncedRev = db.rev || 0;
+  db.syncedRev = rev;
 }
 
 function adoptSettings(s) {
@@ -3469,27 +3580,33 @@ async function syncNow() {
 
     if (!meta) {
       await pushAll();
-    } else if (cloudChanged && !localChanged) {
+    } else if (cloudChanged) {
       const cards = await readChunks(meta.n || 0);
+      /* Asked again after the download, not reused from before it. Reading the
+         whole deck out of the cloud takes real time, and a word added during it
+         turns a one-sided update into a two-sided one. Deciding beforehand meant
+         `db.cards = shapeAll(cards)` overwrote that word, and `db.rev = cloudRev`
+         threw away the very increment that would have revealed the loss. */
+      const twoSided = (db.rev || 0) > agreed;
       if (cards) {
-        db.cards = shapeAll(cards);
-        db.del = Array.isArray(meta.del) ? meta.del : [];
+        if (twoSided) {
+          db.cards = mergeDecks(db.cards, shapeAll(cards), [db.del, meta.del]);
+          db.del = mergeTombstones(db.del, meta.del);
+        } else {
+          db.cards = shapeAll(cards);
+          db.del = Array.isArray(meta.del) ? meta.del : [];
+        }
         adoptSettings(meta.s);
         db.nextSeq = renumber(db.cards, Math.max(db.nextSeq || 1, (meta.s && meta.s.nextSeq) || 1));
-        db.rev = cloudRev; db.syncedRev = cloudRev; db.cloudChunks = meta.n || 0;
+        if (twoSided) {
+          db.rev = Math.max(db.rev || 0, cloudRev) + 1;
+        } else {
+          db.rev = cloudRev; db.syncedRev = cloudRev; db.cloudChunks = meta.n || 0;
+        }
         afterSync();
       }
-    } else if (localChanged && cloudChanged) {
-      const cards = await readChunks(meta.n || 0);
-      if (cards) {
-        db.cards = mergeDecks(db.cards, shapeAll(cards), [db.del, meta.del]);
-        db.del = mergeTombstones(db.del, meta.del);
-        adoptSettings(meta.s);
-        db.nextSeq = renumber(db.cards, Math.max(db.nextSeq || 1, (meta.s && meta.s.nextSeq) || 1));
-        db.rev = Math.max(localRev, cloudRev) + 1;
-        afterSync();
-      }
-      await pushAll();
+      // a failed read still leaves local work to send, exactly as before
+      if (twoSided) await pushAll();
     } else if (localChanged) {
       await pushAll();
     }
