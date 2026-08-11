@@ -95,6 +95,10 @@ uz: {
   dWords:'so‘z', dDirect:'mustaqil', dTime:'vaqt', doneBtn:'Bosh sahifaga',
 
   tAdded:'So‘z qo‘shildi', tSaved:'Saqlandi', tDeleted:'O‘chirildi',
+  forgot:'Unutdim', forgotAria:'{w} — unutdim', tForgot:'«Yodlash kerak» bo‘limiga qaytdi',
+  forgotAll:'Hammasini unutdim',
+  confirmForgotAll:'{n} ta so‘z «Yodlash kerak» bo‘limiga qaytadi. Davom etamizmi?',
+  tForgotAll:'{n} ta so‘z qaytarildi',
   boxLearn:'Yodlash kerak', boxDone:'Yodlab bo‘ldim', boxHard:'Muammoli so‘zlar',
   boxEmptyLearn:'Bu quti bo‘sh — hammasi yodlangan.',
   boxEmptyDone:'Hali hech narsa yodlanmagan. Mashqni boshlang.',
@@ -226,6 +230,10 @@ en: {
   dWords:'words', dDirect:'on my own', dTime:'time', doneBtn:'Back home',
 
   tAdded:'Word added', tSaved:'Saved', tDeleted:'Deleted',
+  forgot:'I forgot', forgotAria:'I forgot {w}', tForgot:'Moved back to To learn',
+  forgotAll:'I forgot all',
+  confirmForgotAll:'All {n} learned words go back to To learn. Continue?',
+  tForgotAll:'{n} words moved back',
   boxLearn:'To learn', boxDone:'Learned', boxHard:'Problem words',
   boxEmptyLearn:'This box is empty — everything is learned.',
   boxEmptyDone:'Nothing learned yet. Start a session.',
@@ -357,6 +365,10 @@ ru: {
   dWords:'слов', dDirect:'сам', dTime:'время', doneBtn:'На главную',
 
   tAdded:'Слово добавлено', tSaved:'Сохранено', tDeleted:'Удалено',
+  forgot:'Забыл', forgotAria:'Забыл слово {w}', tForgot:'Вернулось в «Надо выучить»',
+  forgotAll:'Забыл все',
+  confirmForgotAll:'Все {n} слов вернутся в «Надо выучить». Продолжить?',
+  tForgotAll:'{n} слов возвращено',
   boxLearn:'Надо выучить', boxDone:'Выучено', boxHard:'Проблемные',
   boxEmptyLearn:'Коробка пуста — всё выучено.',
   boxEmptyDone:'Пока ничего не выучено. Начните тренировку.',
@@ -488,6 +500,10 @@ ko: {
   dWords:'단어', dDirect:'스스로', dTime:'시간', doneBtn:'홈으로',
 
   tAdded:'단어가 추가되었습니다', tSaved:'저장되었습니다', tDeleted:'삭제되었습니다',
+  forgot:'잊었어요', forgotAria:'{w} 잊었어요', tForgot:'‘외울 단어’로 돌아갔습니다',
+  forgotAll:'전부 잊었어요',
+  confirmForgotAll:'학습한 {n}개 단어가 모두 ‘외울 단어’로 돌아갑니다. 계속할까요?',
+  tForgotAll:'{n}개 단어를 되돌렸습니다',
   boxLearn:'외울 단어', boxDone:'외운 단어', boxHard:'어려운 단어',
   boxEmptyLearn:'이 상자는 비었습니다 — 모두 외웠습니다.',
   boxEmptyDone:'아직 외운 단어가 없습니다. 학습을 시작하세요.',

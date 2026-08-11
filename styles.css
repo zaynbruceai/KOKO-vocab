@@ -506,6 +506,26 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .chip-1{background:color-mix(in srgb,var(--tone-1) 20%,transparent);color:var(--tone-1)}
 .chip-2{background:color-mix(in srgb,var(--tone-2) 20%,transparent);color:var(--tone-2)}
 .chip-3{background:color-mix(in srgb,var(--tone-3) 18%,transparent);color:var(--tone-3)}
+/* In the Learned box the chip is a button instead. "On my own" stated a fact
+   nobody needed; "I forgot" is the one thing someone looking at a word they
+   have supposedly learned actually wants to say.
+
+   It keeps the chip's exact size so the row never reflows, and grows its touch
+   area with a pseudo-element rather than with padding. A 10.5px chip is a 20px
+   tap target — this makes it about 44px tall while staying 3px clear of the
+   8px gap, because the thing on the other side of that gap deletes the word.
+   It wears --tone-1, the colour of the step it sends the word back to. */
+.chip-forgot{
+  position:relative;
+  background:color-mix(in srgb,var(--tone-1) 20%,transparent);
+  color:var(--tone-1);
+  transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast);
+}
+.chip-forgot::after{content:"";position:absolute;inset:-12px -3px}
+.chip-forgot:active{
+  transform:scale(.9);
+  background:color-mix(in srgb,var(--tone-1) 36%,transparent);
+}
 .row-del{
   width:44px;height:44px;display:grid;place-items:center;flex:none;
   border-radius:12px;color:var(--faint);
@@ -1524,6 +1544,19 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 .wide-row .ico{width:20px;height:20px;color:var(--faint)}
 .wide-row.danger{color:var(--accent)}
 .wide-row.danger .ico{color:var(--accent)}
+/* Above the list rather than in it: this one moves the whole box, so it must
+   not look like the rows it acts on. It wears the same --tone-1 as the chip
+   button, so the two obviously do one thing at two scales — outlined instead
+   of filled, because this is the one that stops and asks first. Not .danger:
+   nothing is deleted here, and spending the delete colour on a reschedule
+   leaves nothing louder for the action that cannot be undone. */
+.forgot-all{
+  margin-bottom:var(--sp-3);
+  color:var(--tone-1);
+  box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tone-1) 28%,transparent);
+}
+.forgot-all .ico{color:var(--tone-1)}
+.forgot-all:active{background:color-mix(in srgb,var(--tone-1) 12%,transparent)}
 .set-block .help{margin-top:var(--sp-2)}
 
 /* ---------- pomodoro dial ---------- */

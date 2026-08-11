@@ -241,6 +241,48 @@ function applyGrade(c, g) {
   save();
 }
 
+/* "I forgot", said from the deck rather than inside a session — so it is not
+   scored as a failure. No lapse, no ease penalty, no mark: the word is not
+   being got wrong under test, its owner is telling us the promotion was
+   premature. It undoes that promotion and nothing else.
+
+   reps is deliberately left alone. A card with reps 0 reads as new, and
+   buildQueue rations new cards to NEW_PER_SESSION while due ones flow up to
+   SESSION_MAX — so zeroing it would make relearning the word slower, which is
+   the opposite of what pressing this asks for. */
+function demote(c) {
+  c.stage = 1;              // out of the Learned box, back to the image step
+  c.interval = 0;
+  c.due = Date.now();       // not +10min like a miss: this was asked for
+}
+
+function forget(c) {
+  if (boxOf(c) !== 'done') return;
+  demote(c);
+  saveNow();
+  renderDeck();
+  haptic('notify', 'warning');
+  toast(t('tForgot'));
+}
+
+/* The bulk one asks first, and the single one does not, on purpose. One word is
+   a shrug — press it by accident and that word turns up in the next session,
+   which is the whole cost. The whole box is not: a stray tap would undo months
+   of scheduling at once, and a hand moving across a phone finds buttons nobody
+   meant to press. The count goes in the question, because "99" is what makes
+   somebody stop and read it. */
+function forgetAll() {
+  const all = db.cards.filter(c => boxOf(c) === 'done');
+  if (!all.length) return;
+  confirmAsk(t('confirmForgotAll', { n: all.length }), () => {
+    all.forEach(demote);
+    saveNow();
+    renderDeck();
+    haptic('notify', 'warning');
+    toast(t('tForgotAll', { n: all.length }));
+  });
+}
+
 const isNew = c => c.reps === 0;
 const dueCards = () => db.cards.filter(c => !isNew(c) && c.due <= Date.now());
 const newCards = () => db.cards.filter(isNew);
@@ -531,6 +573,9 @@ function renderDeck() {
     b.classList.toggle('has', b.dataset.box === 'hard' && counts.hard > 0);
   });
 
+  // hidden while searching: see the note on the button in index.html
+  $('deck-forgot-all').hidden = !(activeBox === 'done' && counts.done > 0 && !q);
+
   const list = db.cards
     .filter(c => boxOf(c) === activeBox)
     .filter(c => !q ||
@@ -567,7 +612,10 @@ function renderDeck() {
       <div class="row-side">
         <span class="row-no tnum">#${esc(c.seq || '?')}</span>
         ${c.mark ? '<span class="row-mark" title="' + esc(t(c.mark >= 2 ? 'markHard' : 'markWarn')) + '">' + (c.mark >= 2 ? '!!' : '!') + '</span>' : ''}
-        <span class="chip chip-${c.stage}">${esc(stageName(c.stage))}</span>
+        ${boxOf(c) === 'done'
+          ? `<button type="button" class="chip chip-forgot" data-act="forgot"
+                     aria-label="${esc(t('forgotAria', { w: c.korean }))}">${esc(t('forgot'))}</button>`
+          : `<span class="chip chip-${c.stage}">${esc(stageName(c.stage))}</span>`}
         <button type="button" class="row-del" data-act="del" aria-label="${esc(t('delAria', { w: c.korean }))}">
           <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
         </button>
@@ -598,6 +646,8 @@ $('boxes').addEventListener('click', e => {
   renderDeck();
 });
 
+$('deck-forgot-all').addEventListener('click', () => { haptic('select'); forgetAll(); });
+
 $('deck-list').addEventListener('click', e => {
   if (e.target.closest('#deck-more')) {
     deckShown += DECK_PAGE * 2; haptic('select'); renderDeck(); return;
@@ -609,6 +659,8 @@ $('deck-list').addEventListener('click', e => {
   if (!card) return;
 
   if (btn.dataset.act === 'edit') { haptic('select'); openEdit(card); return; }
+
+  if (btn.dataset.act === 'forgot') { forget(card); return; }
 
   confirmAsk(t('confirmDel', { w: card.korean }), () => {
     const row = document.querySelector('.row[data-id="' + CSS.escape(id) + '"]');
