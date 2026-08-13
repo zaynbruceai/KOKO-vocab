@@ -529,6 +529,9 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
    tap target — this makes it about 44px tall while staying 3px clear of the
    8px gap, because the thing on the other side of that gap deletes the word.
    It wears --tone-1, the colour of the step it sends the word back to. */
+/* inside the result card, under the count it refers to */
+.imp-learn{margin-top:var(--sp-4)}
+
 .chip-forgot{
   position:relative;
   /* --no, the colour of a wrong answer, which is what this says. Kept to 12%:

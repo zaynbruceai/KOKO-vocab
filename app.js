@@ -297,8 +297,33 @@ const newCards = () => db.cards.filter(isNew);
    own, with the reviews waiting. It takes up to SESSION_MAX rather than
    NEW_PER_SESSION, because that smaller cap exists to stop new words crowding a
    review session — and there is no review session here to crowd. */
+/* A set is one import: every card off a single list carries that import's batch
+   id. Words typed in by hand carry none, and grouping those together as their
+   own set is the right answer — the same person added them, a few at a time,
+   for the same reason. */
+const setOf = c => c.batch || null;
+const byNewest = list => list.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+/* mode: nothing for the usual mixed session, 'new' for the newest set, or a
+   batch id for one particular set.
+
+   The newest set rather than merely the newest words: fifty arriving on top of
+   twenty-five left over from last week used to run three sessions, the last of
+   which was ten of each. Homework is not a pool, it is a stack of sets, and
+   finishing one before starting the next is what somebody in a hurry means.
+
+   A set takes its due cards along with its new ones, so a word failed ten
+   minutes ago comes back inside the same set instead of waiting for a mixed
+   session that was being avoided on purpose. */
 function buildQueue(mode) {
-  if (mode === 'new') return newCards().slice(0, SESSION_MAX);
+  if (mode) {
+    const fresh = byNewest(newCards());
+    if (mode === 'new' && !fresh.length) return [];
+    const set = mode === 'new' ? setOf(fresh[0]) : mode;
+    const now = Date.now();
+    return byNewest(db.cards.filter(c =>
+      setOf(c) === set && (isNew(c) || c.due <= now))).slice(0, SESSION_MAX);
+  }
 
   const fresh = newCards().slice(0, NEW_PER_SESSION);
   const due = dueCards()
@@ -1478,6 +1503,12 @@ function quitSession() {
 $('btn-start').addEventListener('click', () => startSession());
 
 $('st-new-go').addEventListener('click', () => { haptic('select'); startSession('new'); });
+
+$('imp-learn').addEventListener('click', () => {
+  if (!impBatch) return;
+  haptic('select');
+  startSession(impBatch);
+});
 $('btn-flip').addEventListener('click', () => doFlip(true));
 $('btn-quit').addEventListener('click', quitSession);
 $('btn-done').addEventListener('click', () => go('home'));
@@ -3102,6 +3133,15 @@ function impShowResult(keepPicker) {
   $('imp-res-n').textContent = impLast.n;
   $('imp-res-t').textContent = t('impDone', { n: impLast.n });
   $('imp-res-sub').textContent = t('impRange', { a: impLast.a, b: impLast.b });
+
+  /* Only offer it while there is still something in the set to learn. Coming
+     back to this panel after finishing them should not promise a session that
+     would open empty. */
+  const left = impBatch
+    ? db.cards.filter(c => c.batch === impBatch && (isNew(c) || c.due <= Date.now())).length
+    : 0;
+  $('imp-learn').hidden = !left;
+  $('imp-learn').textContent = t('impLearn', { n: left });
 }
 
 /* a backup is JSON, not a word list — same picker, different outcome */
