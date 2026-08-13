@@ -287,10 +287,24 @@ const isNew = c => c.reps === 0;
 const dueCards = () => db.cards.filter(c => !isNew(c) && c.due <= Date.now());
 const newCards = () => db.cards.filter(isNew);
 
-function buildQueue() {
-  const due = dueCards().sort((a, b) => ((b.mark || 0) - (a.mark || 0)) || (a.due - b.due));
+/* New words are seated first. They used to be appended after the whole due list
+   and then cut off by a slice to SESSION_MAX — so the moment the backlog
+   reached twenty, the queue was full before it ever reached them and no new
+   word could be learned again until the backlog cleared. The better someone did
+   with this app, the more impossible it became to use it for what it is for.
+
+   mode 'new' steps out of the mixing entirely: the words just added, on their
+   own, with the reviews waiting. It takes up to SESSION_MAX rather than
+   NEW_PER_SESSION, because that smaller cap exists to stop new words crowding a
+   review session — and there is no review session here to crowd. */
+function buildQueue(mode) {
+  if (mode === 'new') return newCards().slice(0, SESSION_MAX);
+
   const fresh = newCards().slice(0, NEW_PER_SESSION);
-  return due.concat(fresh).slice(0, SESSION_MAX);
+  const due = dueCards()
+    .sort((a, b) => ((b.mark || 0) - (a.mark || 0)) || (a.due - b.due))
+    .slice(0, Math.max(0, SESSION_MAX - fresh.length));
+  return due.concat(fresh);
 }
 
 /* ───────────── helpers ───────────── */
@@ -507,6 +521,9 @@ function renderHome() {
   countTo($('st-new'), fresh);
   countTo($('st-total'), total);
   $('st-due').parentElement.classList.toggle('has', due > 0);
+  // the new tile is a button; nothing to start when there is nothing new
+  $('st-new').parentElement.classList.toggle('has', fresh > 0);
+  $('st-new-go').disabled = fresh === 0;
 
   const c1 = db.cards.filter(c => c.stage === 1).length;
   const c2 = db.cards.filter(c => c.stage === 2).length;
@@ -871,8 +888,8 @@ const cardLift = $('card-lift');
 const deckEl = $('deck');
 const faceBack = $('face-back');
 
-function startSession() {
-  queue = buildQueue();
+function startSession(mode) {
+  queue = buildQueue(mode);
   if (!queue.length) { toast(t('tNothing')); return; }
   idx = 0;
   sessionMode = 'review';
@@ -1456,7 +1473,11 @@ function quitSession() {
 }
 
 /* ───────────── review events ───────────── */
-$('btn-start').addEventListener('click', startSession);
+/* wrapped, not passed: handed to addEventListener directly, the click Event
+   would arrive as startSession's mode argument */
+$('btn-start').addEventListener('click', () => startSession());
+
+$('st-new-go').addEventListener('click', () => { haptic('select'); startSession('new'); });
 $('btn-flip').addEventListener('click', () => doFlip(true));
 $('btn-quit').addEventListener('click', quitSession);
 $('btn-done').addEventListener('click', () => go('home'));

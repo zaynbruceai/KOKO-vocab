@@ -255,6 +255,20 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .stat-num{display:block;font-size:28px;font-weight:700;letter-spacing:-.03em;line-height:1.1}
 .stat-lbl{display:block;font-size:11.5px;color:var(--dim);margin-top:2px;letter-spacing:.02em}
 .stat.has .stat-num{color:var(--accent)}
+/* the new-word tile is tappable: a transparent button over the whole thing,
+   so the numbers keep their place and the target is the tile, not the digits */
+.stat-tap{position:relative}
+.stat-go{position:absolute;inset:0;border-radius:var(--r-box)}
+.stat-go:active{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 26%,transparent)}
+/* The chevron is the only thing saying this one can be pressed, so it appears
+   exactly when pressing it would do something — and disappears with the button
+   itself when there is nothing new to learn. */
+.stat-go-ico{
+  position:absolute;top:9px;right:9px;width:13px;height:13px;
+  fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;
+  color:var(--accent);opacity:0;transition:opacity var(--d-fast);
+}
+.stat.has .stat-go-ico{opacity:.85}
 
 /* ---------- mastery ---------- */
 .mastery{
