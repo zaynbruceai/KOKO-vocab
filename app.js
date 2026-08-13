@@ -116,6 +116,7 @@ const DEFAULTS = {
   syncedRev: 0,          // the revision the cloud last agreed with
   cloudChunks: 0,        // how many chunks the cloud currently holds
   del: [],               // tombstones, so a delete does not come back
+  lastWipeAt: 0,         // the newest "delete everything" this device has acted on
   streak: 0, lastDay: '',
   pomCount: 0, focusMin: 25, restMin: 5,
   kbNative: false,       // step three: type on the phone's own keyboard instead
@@ -2894,8 +2895,9 @@ $('btn-reset').addEventListener('click', () => {
     savePending = false;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; }
 
+    const stamp = Date.now();
     try {
-      await wipeCloud();
+      await wipeCloud(stamp);
     } catch (e) {
       // nothing has been deleted, so say so and leave the deck exactly as it was
       save();                              // re-arm the write we just cancelled
@@ -2905,7 +2907,16 @@ $('btn-reset').addEventListener('click', () => {
       return;
     }
 
-    try { localStorage.removeItem(KEY); } catch (e) {}
+    /* Written rather than removed, and carrying the same stamp as the cloud:
+       clearing the key outright would leave this device at lastWipeAt 0, so the
+       first sync after the reload would read its own tombstone as news and wipe
+       a deck that is already empty. */
+    try {
+      localStorage.setItem(KEY, JSON.stringify(Object.assign({}, DEFAULTS, {
+        theme: db.theme, lang: db.lang, kbNative: db.kbNative, sfx: db.sfx,
+        lastWipeAt: stamp,
+      })));
+    } catch (e) { try { localStorage.removeItem(KEY); } catch (_) {} }
     location.reload();
   });
 });
@@ -3540,33 +3551,47 @@ const csDelStrict = keys => new Promise((res, rej) => {
    The cloud goes first, and its removal is checked. If it cannot be cleared the
    device is left alone: wiping local against a cloud copy that is still there
    just stages the same disappointment again a few seconds later. */
-async function wipeCloud() {
+async function wipeCloud(stamp) {
   if (!canSync()) return;                 // no cloud to contradict us
 
   /* The higher of what the cloud claims and what we remember writing. They
      disagree when a push died half way, and the leftovers are exactly what
      would be read back as a deck. */
   let n = Number(db.cloudChunks) || 0;
+  let cloudRev = 0;
   try {
     const raw = await csGet(CS_META);
     if (raw) {
       const m = JSON.parse(raw);
       const claimed = (m && Number(m.n)) || 0;
       if (claimed > n) n = claimed;
+      cloudRev = (m && Number(m.rev)) || 0;
     }
   } catch (e) {/* unreadable meta still leaves the count we remember */}
   n = Math.max(0, Math.min(CS_CHUNK_MAX, Math.floor(n) || 0));
 
   const keys = [];
   for (let i = 0; i < n; i++) keys.push(CS_CHUNK + i);
-  keys.push(CS_META);
   for (let i = 0; i < keys.length; i += CS_BATCH) {
     await csDelStrict(keys.slice(i, i + CS_BATCH));
   }
 
+  /* The meta key is rewritten, not removed. Removing it made the deletion
+     invisible: another device found nothing in the cloud, read that as "never
+     used, upload what we have", and pushed its own copy straight back — so
+     wiping the desktop left the phone untouched and then restored everything.
+     Absence cannot carry an instruction. This says the deck is empty, and when
+     it was emptied, which is a thing the other devices can act on. */
+  await csSet(CS_META, JSON.stringify({
+    v: 1, rev: Math.max(db.rev || 0, cloudRev) + 1, n: 0,
+    at: stamp, wipedAt: stamp, s: {}, del: [],
+  }));
+
   // this button's entire history is looking like it worked when it had not
-  const left = await csGet(CS_META);
-  if (left) throw new Error('meta-survived');
+  const back = await csGet(CS_META);
+  let m = null;
+  try { m = back ? JSON.parse(back) : null; } catch (e) {/* unreadable */}
+  if (!m || Number(m.wipedAt) !== stamp) throw new Error('tombstone-missing');
 }
 
 function tombstone(korean) {
@@ -3701,6 +3726,10 @@ async function pushAll() {
   pruneTombstones();
   await csSet(CS_META, JSON.stringify({
     v: 1, rev: rev, n: chunks.length, at: Date.now(),
+    /* carried forward, not dropped: a device that was offline through the wipe
+       still has to hear about it, and it would otherwise be erased by the first
+       ordinary push after one */
+    wipedAt: db.lastWipeAt || 0,
     s: settingsOf(db), del: db.del || [],
   }));
   db.cloudChunks = chunks.length;
@@ -3755,8 +3784,34 @@ async function syncNow() {
     let meta = null;
     if (raw) { try { meta = plain(JSON.parse(raw)); } catch (e) { meta = null; } }
 
-    const localRev = db.rev || 0, agreed = db.syncedRev || 0;
     const cloudRev = meta ? (meta.rev || 0) : -1;
+
+    /* A delete-everything from somewhere else. Asked before the revision logic
+       and independently of it: whoever pressed that button meant all of it,
+       everywhere, and a device holding unsynced edits does not get to overrule
+       them by merging its copy back in.
+
+       It resets rather than returns — twice over. `syncing` is cleared past the
+       catch, so an early return would wedge sync for good; and the wipe is not
+       an alternative to syncing but a thing that happens before it. Left level
+       with the cloud, a device that was away for both the wipe and the words
+       added after it would land on empty and stay there, agreeing with a
+       revision it never read. Set behind instead, so the pull below still runs
+       and it ends up holding whatever the cloud holds now. */
+    const wipedAt = meta ? Number(meta.wipedAt) || 0 : 0;
+    if (wipedAt > (db.lastWipeAt || 0)) {
+      clearSave();
+      savePending = false;
+      db = Object.assign({}, DEFAULTS, {
+        // the words go; how this device looks and sounds is its own business
+        theme: db.theme, lang: db.lang, kbNative: db.kbNative, sfx: db.sfx,
+        lastWipeAt: wipedAt,
+        rev: 0, syncedRev: 0, cloudChunks: 0,
+      });
+      afterSync();
+    }
+
+    const localRev = db.rev || 0, agreed = db.syncedRev || 0;
     const localChanged = localRev > agreed;
     const cloudChanged = cloudRev > agreed;
 
