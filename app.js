@@ -2852,7 +2852,28 @@ async function exportBackup() {
 $('btn-export').addEventListener('click', exportBackup);
 
 $('btn-reset').addEventListener('click', () => {
-  confirmAsk(t('setResetConfirm'), () => {
+  confirmAsk(t('setResetConfirm'), async () => {
+    const btn = $('btn-reset');
+    btn.disabled = true;
+
+    /* Stop anything already on its way out before touching the cloud. A
+       deferred write landing after localStorage is cleared would put the deck
+       straight back, and pagehide flushes one on the way into the reload. */
+    clearSave();
+    savePending = false;
+    if (syncTimer) { clearTimeout(syncTimer); syncTimer = 0; }
+
+    try {
+      await wipeCloud();
+    } catch (e) {
+      // nothing has been deleted, so say so and leave the deck exactly as it was
+      save();                              // re-arm the write we just cancelled
+      btn.disabled = false;
+      toast(t('tResetFail'));
+      haptic('notify', 'error');
+      return;
+    }
+
     try { localStorage.removeItem(KEY); } catch (e) {}
     location.reload();
   });
@@ -3459,6 +3480,54 @@ const csDel = keys => new Promise(res => {
   const c = cloud(); if (!c || !keys.length) return res(false);
   try { c.removeItems(keys, () => res(true)); } catch (e) { res(false); }
 });
+
+/* csDel above drops its error on the floor, which is right for clearing stale
+   chunks — a leftover key costs nothing and the next push overwrites it. It is
+   wrong for the reset, where "probably gone" is what made that button appear
+   broken, so this one reports failure. */
+const csDelStrict = keys => new Promise((res, rej) => {
+  const c = cloud(); if (!c) return rej(new Error('no-cloud'));
+  if (!keys.length) return res(true);
+  try { c.removeItems(keys, err => err ? rej(new Error(String(err))) : res(true)); }
+  catch (e) { rej(e); }
+});
+
+/* Deleting everything has to mean the cloud too. Clearing localStorage alone
+   accomplished nothing that survived the reload: the app came back with an
+   empty deck, sync found a cloud revision newer than its own, took the
+   one-sided branch and pulled every word back. Multiple times, as reported.
+
+   The cloud goes first, and its removal is checked. If it cannot be cleared the
+   device is left alone: wiping local against a cloud copy that is still there
+   just stages the same disappointment again a few seconds later. */
+async function wipeCloud() {
+  if (!canSync()) return;                 // no cloud to contradict us
+
+  /* The higher of what the cloud claims and what we remember writing. They
+     disagree when a push died half way, and the leftovers are exactly what
+     would be read back as a deck. */
+  let n = Number(db.cloudChunks) || 0;
+  try {
+    const raw = await csGet(CS_META);
+    if (raw) {
+      const m = JSON.parse(raw);
+      const claimed = (m && Number(m.n)) || 0;
+      if (claimed > n) n = claimed;
+    }
+  } catch (e) {/* unreadable meta still leaves the count we remember */}
+  n = Math.max(0, Math.min(CS_CHUNK_MAX, Math.floor(n) || 0));
+
+  const keys = [];
+  for (let i = 0; i < n; i++) keys.push(CS_CHUNK + i);
+  keys.push(CS_META);
+  for (let i = 0; i < keys.length; i += CS_BATCH) {
+    await csDelStrict(keys.slice(i, i + CS_BATCH));
+  }
+
+  // this button's entire history is looking like it worked when it had not
+  const left = await csGet(CS_META);
+  if (left) throw new Error('meta-survived');
+}
 
 function tombstone(korean) {
   const k = normKo(korean);
