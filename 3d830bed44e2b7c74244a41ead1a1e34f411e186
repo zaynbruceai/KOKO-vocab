@@ -1,0 +1,41 @@
+Also carried in this commit, written and verified separately from the flip work:
+
+QUIZ. The reveal line under the options is gone — element, rules and JS. It
+printed the prompt word and the highlighted option's meaning a second time, and
+it was the only thing below the options that changed height between questions.
+
+The miss animation. .qz-opt is full width, so shaking it 7px sideways gave the
+document real horizontal overflow: a scrollbar appeared along the bottom for the
+length of the animation and relaid out the page each time it came and went. That
+is the space that was appearing. .qz-opts now clips on x with a 12px clip margin
+so the shadow still travels and nothing scrolls. The shake also had a 345ms
+spring transition on transform running against a 420ms animation on the same
+property, and its first frame discarded the .978 press scale — a visible snap.
+Replaced with qzMiss, which starts at the pressed scale and decays over six
+steps; transform is dropped from the transition on answered options.
+
+MASTERY. The card is tappable and opens a sheet: the percentage, what it is a
+percentage of, the same bar with its notch, and four rows — one per stage — each
+with its count and what one word there is worth, as 0, 0, ½, 1. stage1 said
+'With image', which named a mode the app does not have; it is 'Still learning'
+now, which is what stage 1 means in the code.
+
+TYPING. Four fixes:
+- The keyboard was bound to click, so a letter only landed when the finger came
+  up. It is on pointerdown now, with the click path kept for detail===0 so Space
+  and Enter still work on a focused key. The 150ms ease also ran on the way down;
+  the depress is instant and only the release eases.
+- Keys 46px -> 54px, glyphs 19px -> 22px, gaps and radii to match, and both
+  short-screen breakpoints rescaled.
+- On a miss the word now sits inside the field at 28-36px with the wrong
+  characters underlined, and the attempt shrinks to 15px and is struck through
+  above it. It used to print at 16px underneath, below a struck copy of itself.
+- The keyboard dropped after every correct answer for two reasons, both fixed:
+  readOnly was set on the focused input, which blurs it on a phone, and pressing
+  Check moved focus onto the button. Focus now never leaves the field; stray
+  keystrokes during the verdict are put back instead.
+
+Verified in Chromium through the real UI: 52 checks over the mastery sheet, the
+quiz miss (0px overflow across 1084 samples, 0px footer shift), the keyboard,
+and the native-input focus path; keyboard position measured stable at 880, 700
+and 620px viewport heights; the 50-check pomodoro suite re-run green.
