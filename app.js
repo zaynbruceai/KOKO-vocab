@@ -1116,12 +1116,20 @@ $('say-front').addEventListener('click', e => {
    so the touched edge comes forward; the reverse reads as pushing it away.
    Rect is cached per gesture — reading it per move forces layout every frame. */
 const ptr = { down: false, id: null, rect: null, x0: 0, y0: 0, moved: 0, t0: 0,
-              raf: 0, ev: null, tx: 0, ty: 0, mx: 50, my: 50 };
+              raf: 0, ev: null, tx: 0, ty: 0, mx: 50, my: 50,
+              /* the gesture started on the empty band around the card rather
+                 than on the card itself: it may carry, but it must not lean
+                 the card toward a finger that is not on it, and it may not
+                 turn the card over */
+              offCard: false };
 
 function writeTilt() {
   ptr.raf = 0;
   if (swipe.on) return writeSwipe();
   if (reduceMotion) return;
+  // a drag that began beside the card still carries it, but the card does not
+  // lean toward a finger that never touched it
+  if (ptr.offCard) return;
   const r = ptr.rect;
   if (!r || !r.width) return;
   const px = Math.min(1, Math.max(0, (ptr.ev.x - r.left) / r.width)) - 0.5;
@@ -1142,7 +1150,7 @@ function trackTo(cx, cy) {
 }
 
 function resetTilt(instant) {
-  ptr.down = false; ptr.rect = null;
+  ptr.down = false; ptr.rect = null; ptr.offCard = false;
   if (ptr.raf) { cancelAnimationFrame(ptr.raf); ptr.raf = 0; }
   cardTilt.classList.remove('tracking');
   if (instant) {
@@ -1383,6 +1391,69 @@ cardInner.addEventListener('click', e => {
 cardInner.addEventListener('keydown', e => {
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); doFlip(!flipped); }
 });
+
+/* ---------- carrying the card from beside it ----------
+   The card is centred in the stage and the stage is most of the screen, so on
+   a tall phone the bottom of the card is still a stretch from where a thumb
+   rests — and the band between the card and the two buttons answered to
+   nothing at all. It carries the card now: a sideways drag anywhere in the
+   stage is the same gesture, armed at the same threshold, reaching the same
+   verdict, without the hand having to travel up the phone to start it.
+
+   It is reach, not a control. Nothing is drawn there, a tap does nothing, and
+   the card is not leaned by it — a card cannot tilt toward a finger that is
+   not touching it. Everything else is the swipe that already existed. */
+const stageEl = $('card-stage');
+
+stageEl.addEventListener('pointerdown', e => {
+  if (busy || ptr.down) return;
+  if (e.target.closest('#card-inner')) return;   // the card speaks for itself
+  if (!queue[idx]) return;                       // nothing to carry
+  ptr.down = true; ptr.id = e.pointerId; ptr.offCard = true;
+  ptr.rect = cardInner.getBoundingClientRect();
+  ptr.x0 = e.clientX; ptr.y0 = e.clientY; ptr.moved = 0;
+  ptr.t0 = performance.now();
+  try { stageEl.setPointerCapture(e.pointerId); } catch (err) {}
+});
+
+stageEl.addEventListener('pointermove', e => {
+  if (!ptr.down || !ptr.offCard || e.pointerId !== ptr.id) return;
+  const dx = e.clientX - ptr.x0, dy = e.clientY - ptr.y0;
+  ptr.moved = Math.max(ptr.moved, Math.hypot(dx, dy));
+
+  // the same test the card uses, so both entrances arm at the same moment
+  if (!swipe.on && !busy &&
+      Math.abs(dx) > SWIPE_ARM && Math.abs(dx) > Math.abs(dy) * 1.15) beginSwipe();
+
+  if (swipe.on) {
+    const now = performance.now(), dt = now - swipe.lt;
+    if (dt > 0) swipe.vx = swipe.vx * 0.55 + ((e.clientX - swipe.lx) / dt) * 0.45;
+    swipe.lx = e.clientX; swipe.lt = now;
+    swipe.dx = dx; swipe.dy = dy;
+  }
+  trackTo(e.clientX, e.clientY);          // rAF-throttled, same as the card
+});
+
+function releaseStage(e) {
+  if (!ptr.down || !ptr.offCard || (e && e.pointerId !== ptr.id)) return;
+  const swiping = swipe.on;
+  resetTilt(false);                        // clears ptr.down and ptr.offCard
+  if (swiping) endSwipe(!!e && e.type === 'pointerup');
+  // no tap-to-flip here: a tap on empty space is not a request for anything
+}
+stageEl.addEventListener('pointerup', releaseStage);
+stageEl.addEventListener('pointercancel', releaseStage);
+
+/* Same reasoning as the card's own touchmove: once a drag is clearly sideways
+   it is ours, and no ancestor may take it back mid-carry. Vertical is left
+   alone here too, so nothing that scrolls stops scrolling. */
+stageEl.addEventListener('touchmove', e => {
+  if (!ptr.down || !ptr.offCard) return;
+  const t = e.touches && e.touches[0];
+  if (!t) return;
+  const dx = t.clientX - ptr.x0, dy = t.clientY - ptr.y0;
+  if (Math.abs(dx) > SWIPE_ARM && Math.abs(dx) > Math.abs(dy)) e.preventDefault();
+}, { passive: false });
 
 /* ---------- the flip ---------- */
 function doFlip(toBack) {
