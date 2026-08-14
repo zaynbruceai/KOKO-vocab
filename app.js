@@ -1188,6 +1188,11 @@ function beginSwipe() {
   ringEl.classList.add('on');
   gradeEl.classList.add('tracking');
   tintEls.forEach(el => el.classList.remove('fade'));   // colour tracks, not trails
+  /* The two buttons are the read-out for a swipe: which verdict, and how close
+     it is to landing. On the front they sit behind "tap to see the answer", so
+     a swipe started there would drag blind. They come out for the gesture and
+     go back if it is abandoned. */
+  if (!flipped) revealGrade(true);
 }
 
 function writeSwipe() {
@@ -1242,6 +1247,7 @@ function endSwipe(released) {
   ringEl.classList.remove('on');
   gradeEl.classList.remove('tracking');
   if (commit) flingCard(right); else cancelSwipe();
+  return commit;                        // the caller decides whether it was a tap
 }
 
 function cancelSwipe() {
@@ -1253,6 +1259,7 @@ function cancelSwipe() {
   leanGrade(true, '0');               // either way, both settle back to rest
   fadeTint();
   cardTilt.style.willChange = '';
+  if (!flipped) revealGrade(false);   // nothing was decided; ask for the tap again
 }
 
 function flingCard(right) {
@@ -1312,8 +1319,12 @@ cardInner.addEventListener('pointermove', e => {
   ptr.moved = Math.max(ptr.moved, Math.hypot(dx, dy));
 
   /* A drag becomes a swipe once it is clearly sideways. Committing to one or
-     the other early means a lean never turns into an accidental verdict. */
-  if (!swipe.on && flipped && !busy &&
+     the other early means a lean never turns into an accidental verdict.
+
+     Either face. Knowing a word without turning the card is the fastest a
+     review gets, and requiring the flip first taxed exactly the answers
+     somebody was surest of. */
+  if (!swipe.on && !busy &&
       Math.abs(dx) > SWIPE_ARM && Math.abs(dx) > Math.abs(dy) * 1.15) beginSwipe();
 
   if (swipe.on) {
@@ -1336,7 +1347,7 @@ cardInner.addEventListener('touchmove', e => {
   const t = e.touches && e.touches[0];
   if (!t) return;
   const dx = t.clientX - ptr.x0, dy = t.clientY - ptr.y0;
-  if (swipe.on || (flipped && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy))) {
+  if (swipe.on || (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy))) {
     e.preventDefault();
   }
 }, { passive: false });
@@ -1347,7 +1358,13 @@ function releasePointer(e, flip) {
   const quick = performance.now() - ptr.t0 < 900;
   const tapped = ptr.moved < TAP_SLOP && quick;
   resetTilt(false);                    // clears 'tracking', so the spring is back
-  if (swiping) { endSwipe(flip); return; }
+
+  /* A swipe arms at 11px and a tap is forgiven up to 14, so a thumb that slides
+     a little arms a swipe nobody meant. That did not matter while swiping
+     needed the back face; on the front it would swallow the tap that turns the
+     card, which is the one thing the screen asks for. A swipe that decided
+     nothing is still a tap. */
+  if (swiping && endSwipe(flip)) return;
   if (flip && tapped && !reduceMotion) doFlip(!flipped);
 }
 cardInner.addEventListener('pointerup', e => releasePointer(e, true));
