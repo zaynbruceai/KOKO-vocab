@@ -1425,13 +1425,17 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 
 /* ---------- streak + timer chips ---------- */
 .streak-pill{
-  display:flex;align-items:center;gap:5px;height:44px;padding:0 14px;
-  border-radius:14px;background:var(--surface);box-shadow:var(--glow);
-  font-size:15px;font-weight:700;color:var(--dim);
+  display:flex;align-items:center;gap:7px;height:52px;padding:0 18px;
+  border-radius:17px;background:var(--surface);box-shadow:var(--glow);
+  font-size:19px;font-weight:700;color:var(--dim);
   transition:transform var(--d-snap) var(--sp-snap),background var(--d-fast);
 }
 .streak-pill:active{transform:scale(.92);background:var(--surface-2)}
-.flame{width:19px;height:19px;stroke-width:1.6;color:var(--faint);transition:color var(--d-soft)}
+.flame{width:24px;height:24px;stroke-width:1.6;color:var(--faint);transition:color var(--d-soft)}
+/* the timer chip grows with it — the two are one bar, and a 44px square beside a
+   52px pill reads as a mistake rather than as emphasis */
+.head-actions .icon-btn{width:52px;height:52px;border-radius:17px}
+.head-actions .icon-btn .ico{width:25px;height:25px}
 /* a streak is a fire, and a fire is not green */
 .streak-pill.lit{color:var(--fire-ink)}
 .streak-pill.lit .flame{color:var(--fire);fill:color-mix(in srgb,var(--fire) 30%,transparent)}
@@ -1537,6 +1541,15 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 .wide-row .ico{width:20px;height:20px;color:var(--faint)}
 .wide-row.danger{color:var(--accent)}
 .wide-row.danger .ico{color:var(--accent)}
+/* Import is the one row here that brings words in from outside the app, so it
+   gets an outline in the flame orange and a size the other rows don't have.
+   Both copies of it — Add and Settings → Data — are the same button, and one
+   action should not be loud in one place and quiet in the other. */
+.wide-row[data-goto="import"]{
+  min-height:60px;padding:0 var(--sp-4);font-size:16.5px;
+  border:1.5px solid var(--fire);
+}
+.wide-row[data-goto="import"] .ico{width:23px;height:23px}
 /* Above the list rather than in it: this one moves the whole box, so it must
    not look like the rows it acts on. It wears the same --tone-1 as the chip
    button, so the two obviously do one thing at two scales — outlined instead
