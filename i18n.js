@@ -86,7 +86,7 @@ uz: {
 
   quitAria:'Mashqni tugatish', cardAria:'Kartani aylantirish',
   tapHint:'Javobni ko‘rish uchun bosing',
-  speak:'Talaffuzni eshitish', noVoice:'Qurilmangizda koreyscha ovoz yo‘q. Sozlamalardan koreys tilini qo‘shing.', seeAnswer:'Javobni ko‘rish',
+  speak:'Talaffuzni eshitish', noVoice:'Qurilmangizda koreyscha ovoz yo‘q. Sozlamalardan koreys tilini qo‘shing.',
   showImg:'Obrazni ko‘rsatish', hideImg:'Obrazni yashirish',
   noImg:'Bu so‘zga hali obraz o‘ylanmagan.',
   gFail:'Eslay olmadim', gDirect:'O‘zim esladim',
@@ -224,7 +224,7 @@ en: {
 
   quitAria:'End session', cardAria:'Flip the card',
   tapHint:'Tap to see the answer',
-  speak:'Hear the pronunciation', noVoice:'No Korean voice on this device. Add Korean in your system speech settings.', seeAnswer:'See the answer',
+  speak:'Hear the pronunciation', noVoice:'No Korean voice on this device. Add Korean in your system speech settings.',
   showImg:'Show the image', hideImg:'Hide the image',
   noImg:'No image has been invented for this word yet.',
   gFail:'Couldn’t recall', gDirect:'On my own',
@@ -362,7 +362,7 @@ ru: {
 
   quitAria:'Завершить тренировку', cardAria:'Перевернуть карточку',
   tapHint:'Нажмите, чтобы увидеть ответ',
-  speak:'Прослушать произношение', noVoice:'На этом устройстве нет корейского голоса. Добавьте его в настройках системы.', seeAnswer:'Показать ответ',
+  speak:'Прослушать произношение', noVoice:'На этом устройстве нет корейского голоса. Добавьте его в настройках системы.',
   showImg:'Показать образ', hideImg:'Скрыть образ',
   noImg:'Для этого слова образ ещё не придуман.',
   gFail:'Не вспомнил', gDirect:'Сам вспомнил',
@@ -500,7 +500,7 @@ ko: {
 
   quitAria:'학습 종료', cardAria:'카드 뒤집기',
   tapHint:'답을 보려면 누르세요',
-  speak:'발음 듣기', noVoice:'이 기기에 한국어 음성이 없습니다. 시스템 음성 설정에서 추가하세요.', seeAnswer:'답 보기',
+  speak:'발음 듣기', noVoice:'이 기기에 한국어 음성이 없습니다. 시스템 음성 설정에서 추가하세요.',
   showImg:'이미지 보기', hideImg:'이미지 숨기기',
   noImg:'이 단어에는 아직 이미지가 없습니다.',
   gFail:'기억 못 함', gDirect:'스스로',

@@ -970,7 +970,6 @@ function showCard(first) {
   $('b-scene').style.display = c.scene ? '' : 'none';
   if (hasMnem) setMnem(false);
 
-  revealGrade(false);
 
   // how much of the stack is still behind this card
   const left = queue.length - idx - 1;
@@ -1183,7 +1182,6 @@ function beginSwipe() {
      it is to landing. On the front they sit behind "tap to see the answer", so
      a swipe started there would drag blind. They come out for the gesture and
      go back if it is abandoned. */
-  if (!flipped) revealGrade(true);
 }
 
 function writeSwipe() {
@@ -1235,7 +1233,6 @@ function cancelSwipe() {
   ringEl.style.opacity = '0';
   leanGrade(true, '0');               // either way, both settle back to rest
   cardTilt.style.willChange = '';
-  if (!flipped) revealGrade(false);   // nothing was decided; ask for the tap again
 }
 
 function flingCard(right) {
@@ -1369,10 +1366,8 @@ function doFlip(toBack) {
   if (toBack) {
     faceBack.classList.remove('reveal');
     setTimeout(() => { if (flipped) restart(faceBack, 'reveal'); }, reduceMotion ? 0 : 165);
-    setTimeout(() => { if (flipped) revealGrade(true); }, reduceMotion ? 0 : 230);
   } else {
     faceBack.classList.remove('reveal');
-    revealGrade(false);
   }
 
   // hand hit-testing over at the halfway point
@@ -1382,11 +1377,6 @@ function doFlip(toBack) {
     faceBack.toggleAttribute('inert', !flipped);
     busy = false;                 // interruptible: a second tap reverses mid-settle
   }, reduceMotion ? 0 : 150);
-}
-
-function revealGrade(show) {
-  $('grade').classList.toggle('show', show);
-  $('flip-cta').classList.toggle('hide', show);
 }
 
 /* ---------- grading ---------- */
@@ -1499,7 +1489,6 @@ $('imp-learn').addEventListener('click', () => {
   haptic('select');
   startSession(impBatch);
 });
-$('btn-flip').addEventListener('click', () => doFlip(true));
 $('btn-quit').addEventListener('click', quitSession);
 $('btn-done').addEventListener('click', () => go('home'));
 

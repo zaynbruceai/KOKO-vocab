@@ -885,10 +885,8 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .mnem-empty{font-style:italic;color:var(--faint);font-size:13.5px}
 
 /* ---------- grading ---------- */
-.flip-cta,.grade{padding-bottom:var(--sp-2)}
-.grade{display:none}
-.grade.show{display:block;animation:riseIn var(--d-soft) var(--sp-soft) both}
-.flip-cta.hide{display:none}
+.grade{padding-bottom:var(--sp-2)}
+.grade{display:block;animation:riseIn var(--d-soft) var(--sp-soft) both}
 .grade-btns{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-2)}
 .g{
   position:relative;overflow:hidden;
