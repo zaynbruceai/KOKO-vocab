@@ -1550,6 +1550,10 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
   border:1.5px solid var(--fire);
 }
 .wide-row[data-goto="import"] .ico{width:23px;height:23px}
+/* On Add it follows Save, and it is not part of the form: the gap says so.
+   Only that copy — in Settings the row belongs to the list it sits in, and a
+   margin there would tear a hole in the middle of the group. */
+#form-add + .wide-row[data-goto="import"]{margin-top:var(--sp-5)}
 /* Above the list rather than in it: this one moves the whole box, so it must
    not look like the rows it acts on. It wears the same --tone-1 as the chip
    button, so the two obviously do one thing at two scales — outlined instead

@@ -48,22 +48,56 @@
      splash still clears itself and the page underneath is reachable. JS only
      removes the dead node afterwards and lets a tap cut it short. -->
 <style>
-/* One orange field in both themes. This is the brand moment rather than a
-   page, so it does not take the theme's background — which also means the
-   splash now depends on styles.css for nothing at all. The cost is a visible
-   cut at the end instead of a dissolve: the fade crosses from orange to
-   whatever the app is. That is what the field buys. */
+/* One orange field in both themes — the brand moment rather than a page.
+
+   How it leaves is the whole trick. Fading the field to transparent meant a
+   fifth of a second in which the home screen was visible *through* an orange
+   veil: every colour on the page pushed toward brown, the mark still floating
+   over the top of it, and Telegram's own header and footer staying solid
+   orange the whole time because the host paints those and cannot fade them.
+   Three bands, three different colours, none of them the app.
+
+   So the field never becomes transparent. It stays fully opaque and changes
+   colour instead — orange to whatever the app's background is — and only once
+   it already matches the page beneath does it get out of the way. There is no
+   frame in which two things are visible at once, which is the entire reason
+   this reads as a cut in a film rather than as a dissolve in a slideshow. */
 #splash{
   position:fixed;inset:0;z-index:200;
   display:grid;place-items:center;
-  background:#F97316;
-  animation:spOut 280ms ease 1100ms forwards;
+  background-color:#F97316;
+  /* two jobs kept apart so each stays legible: wash the colour over, then
+     stand down. The second is one frame, and by then it is invisible. */
+  animation:spWash 320ms ease 1180ms forwards,
+            spGone 1ms linear 1500ms forwards;
 }
-@keyframes spOut{to{opacity:0;visibility:hidden}}
-/* JS took it away early — a tap, or boot finishing first */
-#splash.done{animation:none;opacity:0;visibility:hidden;transition:opacity 200ms ease}
+html[data-theme="dark"] #splash{animation-name:spWashDark,spGone}
 
-.sp-mark{display:flex;gap:12px}
+@keyframes spWash{to{background-color:#FFFFFF}}
+@keyframes spWashDark{to{background-color:#000000}}
+/* White on white by now, so nobody sees this happen — but it still has to
+   happen, because an app.js that never ran would otherwise leave an opaque
+   sheet sitting over the whole app forever. */
+@keyframes spGone{to{opacity:0;visibility:hidden}}
+
+/* A tap cut it short. Same rule as the timed exit — the field washes to the
+   page's colour rather than turning transparent — so an impatient finger gets
+   the short version of the same transition, not a different uglier one. */
+#splash.done{
+  animation:none;pointer-events:none;
+  background-color:#FFFFFF;
+  transition:background-color 200ms ease;
+}
+html[data-theme="dark"] #splash.done{background-color:#000000}
+#splash.done .sp-mark{opacity:0;transition:opacity 130ms ease}
+
+/* The mark leaves first, while the field is still solid, so it is never seen
+   hanging over the home screen the way it was. */
+.sp-mark{
+  display:flex;gap:12px;
+  animation:spMarkOut 180ms cubic-bezier(.4,0,1,1) 1100ms forwards;
+}
+@keyframes spMarkOut{to{opacity:0;transform:scale(.9)}}
 /* the entry and the flip are two different transforms on one element, and one
    animation would win the whole timeline. So the card carries the arrival and
    the face inside it carries the turn. */
@@ -111,7 +145,9 @@
    reason to keep one on screen: show the mark at rest — already turned, so it
    reads KOKO — and get out of the way. */
 @media (prefers-reduced-motion:reduce){
-  #splash{animation:spOut 180ms ease 400ms forwards}
+  #splash{animation:spWash 200ms ease 420ms forwards,spGone 1ms linear 620ms forwards}
+  html[data-theme="dark"] #splash{animation-name:spWashDark,spGone}
+  .sp-mark{animation:spMarkOut 1ms linear 400ms forwards}
   .sp-card{animation:none}
   .sp-flip{animation:none;transform:rotateY(180deg)}
 }
