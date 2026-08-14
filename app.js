@@ -92,7 +92,6 @@ function t(key, vars) {
   if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
   return s;
 }
-const stageName = s => t('stage' + s);
 
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 let reduceMotion = motionQuery.matches;
@@ -662,7 +661,16 @@ function renderDeck() {
         ${boxOf(c) === 'done'
           ? `<button type="button" class="chip chip-forgot" data-act="forgot"
                      aria-label="${esc(t('forgotAria', { w: c.korean }))}">${esc(t('forgot'))}</button>`
-          : `<span class="chip chip-${c.stage}">${esc(stageName(c.stage))}</span>`}
+          /* Only the never-reviewed word wears a chip. The stage name used to
+             print on every row in both other boxes, and it said nothing in
+             either: in Problem words it is a constant, since mark >= 2 is only
+             ever set alongside stage 1, so all thirteen rows read "with image";
+             and in To learn the box title has already said the word is being
+             learned, so the one fact left worth a badge is whether you have met
+             it at all. A label on every row is not a label. */
+          : c.stage === 0
+            ? `<span class="chip chip-0">${esc(t('stage0'))}</span>`
+            : ''}
         <button type="button" class="row-del" data-act="del" aria-label="${esc(t('delAria', { w: c.korean }))}">
           <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
         </button>
@@ -919,6 +927,7 @@ const deckEl = $('deck');
 const faceBack = $('face-back');
 
 function startSession(mode) {
+  if (breakBlocked()) return;
   queue = buildQueue(mode);
   if (!queue.length) { toast(t('tNothing')); return; }
   idx = 0;
@@ -1405,6 +1414,7 @@ function doFlip(toBack) {
 /* ---------- grading ---------- */
 function gradeCard(g, swiped) {
   if (busy) return;
+  if (breakBlocked()) return;
   const c = queue[idx];
   if (!c) return;
 
@@ -1628,6 +1638,7 @@ function buildQuestion(card, dir) {
 }
 
 function startQuiz() {
+  if (breakBlocked()) return;
   const q = quizQueue();
   if (!q.length) { toast(t('tNothing')); return; }
   if (db.cards.length < QUIZ_OPTS) { toast(t('quizNeed', { n: QUIZ_OPTS })); return; }
@@ -1999,6 +2010,7 @@ function typeQueue() {
 }
 
 function startTyping() {
+  if (breakBlocked()) return;
   const q = typeQueue();
   if (!q.length) { toast(t('tNothing')); return; }
   clearTimeout(tp.timer);
@@ -2318,6 +2330,19 @@ const SFX = {
      the session is over. */
   finish: () => [523.25, 659.25, 783.99, 1046.50]
                   .forEach((f, i) => tone(f, 0.18 + i * 0.07, 0.28, 0.045)),
+  /* Twenty-five minutes earns more than the two notes a card gets. Same bell
+     construction as chime() — a second partial an octave up is the whole
+     difference between a bell and a beep — but walked up a major triad and
+     given a tail of three quiet high notes that arrive after the chord, which
+     is the part that reads as sparkle. Still nobody's alarm clock: the peak is
+     0.13, under chime's own 0.15. */
+  fanfare: () => {
+    [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+      tone(f, i * 0.085, 1.1, 0.13);
+      tone(f * 2.01, i * 0.085, 0.55, 0.04);
+    });
+    [1567.98, 2093.00, 2637.02].forEach((f, i) => tone(f, 0.46 + i * 0.07, 0.42, 0.028));
+  },
 };
 const sfx = name => { const f = SFX[name]; if (f) f(); };
 
@@ -2351,6 +2376,8 @@ function pomRender() {
     rv.classList.toggle('rest', pom.phase === 'rest');
   });
   $('btn-timer').classList.toggle('running', pom.running);
+  // the break panel is up and holding the clock people are actually watching
+  if (pomOverMode === 'rest') $('pom-over-time').textContent = txt;
 }
 
 function pomLoop() {
@@ -2389,10 +2416,13 @@ function pomComplete() {
   if (wasFocus) { db.pomCount = (db.pomCount || 0) + 1; saveNow(); }
   pom.phase = wasFocus ? 'rest' : 'focus';
   pom.left = 0;
-  chime(wasFocus);
-  haptic('notify', 'success');
+  /* The fanfare replaces the rising chime rather than joining it — two bells on
+     the same tick arrive as one muddle. The break ending keeps the falling
+     two-note chime: it is an ending, not an achievement. */
+  if (wasFocus) { sfx('fanfare'); pomHaptic(); }
+  else { chime(false); haptic('notify', 'success'); }
   pomRender();
-  showPomOver(wasFocus);
+  showPomOver(wasFocus ? 'win' : 'back');
 }
 
 function pomMsg(n) {
@@ -2403,23 +2433,141 @@ function pomMsg(n) {
   return t('pomMore', { n: n });
 }
 
-function showPomOver(afterFocus) {
+/* ---------- the payoff ----------
+   Every colour here is a token that already exists, so the celebration is the
+   one moment the palette's single hue is joined by the gold and the green
+   rather than a set of party colours invented for the occasion. */
+const CONFETTI_TONES = ['var(--brand)', 'var(--gold)', 'var(--yes)', 'var(--text)', 'var(--tone-2)'];
+
+function clearCelebration() {
+  $('pom-cannon').innerHTML = '';
+  $('pom-burst').innerHTML = '';
+}
+
+/* Built element by element and thrown away on the way out. That is not
+   housekeeping — it is how the thing plays a second time: a fresh node is
+   already at frame zero, so no class has to be removed and no layout flushed
+   to restart forty-six animations at once. */
+function pomCelebrate() {
+  clearCelebration();
+  if (reduceMotion) return;
+  const spark = $('pom-burst'), cannon = $('pom-cannon');
+
+  const flash = document.createElement('span');
+  flash.className = 'pom-flash';
+  spark.appendChild(flash);
+
+  for (let i = 0; i < 2; i++) {
+    const w = document.createElement('span');
+    w.className = 'pom-wave';
+    w.style.animationDelay = (i * 150) + 'ms';
+    spark.appendChild(w);
+  }
+
+  const RAYS = 12;
+  for (let i = 0; i < RAYS; i++) {
+    const r = document.createElement('span');
+    r.className = 'pom-ray';
+    r.style.setProperty('--ra', (i * (360 / RAYS)) + 'deg');
+    r.style.animationDelay = (60 + (i % 3) * 45) + 'ms';
+    spark.appendChild(r);
+  }
+
+  /* Angles are laid out evenly and then jittered rather than picked at random:
+     random alone leaves bald quadrants and clumps, and an even ring alone
+     reads as a cog. The upward bias in cy is what buys the fall — paper that
+     bursts sideways has nowhere to go afterwards. */
+  const N = 46, fall = window.innerHeight || 700;
+  for (let i = 0; i < N; i++) {
+    const p = document.createElement('i');
+    const a = (i / N) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+    const d = 120 + Math.random() * 210;
+    const cx = Math.cos(a) * d;
+    const cy = Math.sin(a) * d - 90;
+    const w = 6 + Math.random() * 6;
+    p.style.width = w.toFixed(1) + 'px';
+    // a third of it is square, the rest is ribbon: one shape reads as a pattern
+    p.style.height = (Math.random() < 0.34 ? w : w * (1.5 + Math.random())).toFixed(1) + 'px';
+    p.style.background = CONFETTI_TONES[i % CONFETTI_TONES.length];
+    p.style.borderRadius = Math.random() < 0.3 ? '99px' : '2px';
+    const spin = (Math.random() < 0.5 ? -1 : 1) * (180 + Math.random() * 280);
+    p.style.setProperty('--cx', cx.toFixed(1) + 'px');
+    p.style.setProperty('--cy', cy.toFixed(1) + 'px');
+    p.style.setProperty('--cx2', (cx * 1.32).toFixed(1) + 'px');
+    p.style.setProperty('--fy', (fall * (0.58 + Math.random() * 0.38)).toFixed(0) + 'px');
+    p.style.setProperty('--cr', spin.toFixed(0) + 'deg');
+    p.style.setProperty('--cr2', (spin * 2.4).toFixed(0) + 'deg');
+    p.style.setProperty('--cd', (1500 + Math.random() * 700).toFixed(0) + 'ms');
+    p.style.animationDelay = (i * 9) + 'ms';
+    cannon.appendChild(p);
+  }
+}
+
+/* One success notification is what saving a word gets, and this is not that.
+   Three, spaced, so it lands as a flourish rather than as a click. */
+function pomHaptic() {
+  haptic('notify', 'success');
+  setTimeout(() => haptic('impact', 'medium'), 130);
+  setTimeout(() => haptic('impact', 'heavy'), 270);
+}
+
+/* ---------- the break, enforced ----------
+   'win' the block just landed · 'rest' the break is running and this panel is
+   what stands between you and the cards · 'back' the break is over. */
+let pomOverMode = null;
+
+/* The rest clock is actually ticking. Not merely "the phase says rest" — that
+   is also true in the moment between the bell and the tap on Rest now. */
+const onBreak = () => pom.phase === 'rest' && pom.running;
+
+/* The panel over the top is what really stops a tap getting through; this is
+   the backstop. A rule you can get around by finding the one control that was
+   left live is not a rule, it is a puzzle. */
+function breakBlocked() {
+  if (!onBreak()) return false;
+  toast(t('tResting', { t: mmss(pomLeft()) }));
+  haptic('notify', 'warning');
+  return true;
+}
+
+function showPomOver(mode) {
+  pomOverMode = mode;
   closeSheet('pom-sheet');
-  $('pom-over-title').textContent = afterFocus ? t('pomDoneTitle') : t('pomBreakTitle');
-  $('pom-over-sub').textContent = afterFocus ? pomMsg(db.pomCount || 1) : t('pomBreakSub');
-  $('pom-over-time').hidden = !afterFocus;
-  $('pom-over-time').textContent = mmss(restMs());
-  $('pom-over-skip').hidden = !afterFocus;
-  $('pom-over-ok').textContent = afterFocus ? t('pomRestNow') : t('pomBackToWork');
+  const win = mode === 'win', resting = mode === 'rest';
   const o = $('pom-over');
+
+  o.classList.toggle('win', win);
+  $('pom-over-title').textContent =
+    win ? t('pomDoneTitle') : resting ? t('pomBreak') : t('pomBreakTitle');
+  $('pom-over-sub').textContent =
+    win ? pomMsg(db.pomCount || 1) : resting ? t('pomRestSub') : t('pomBreakSub');
+  /* the break's length before it starts, its live remainder once it has, and
+     nothing at all once it is over */
+  $('pom-over-time').hidden = mode === 'back';
+  $('pom-over-time').textContent = win ? mmss(restMs()) : mmss(pomLeft());
+  $('pom-over-skip').hidden = mode === 'back';
+  $('pom-over-skip').textContent = resting ? t('pomSkipBreak') : t('pomSkip');
+  // while resting there is nowhere to go but out, so there is one button
+  $('pom-over-ok').hidden = resting;
+  $('pom-over-ok').textContent = win ? t('pomRestNow') : t('pomBackToWork');
+
   o.hidden = false;
   requestAnimationFrame(() => o.classList.add('open'));
-  fireBurst('pom-burst');
+  /* Rest deliberately does not sweep up: tapping Rest now inside the first two
+     seconds would otherwise vanish the paper mid-air. It keeps falling behind
+     the break screen and lands on its own. */
+  if (win) pomCelebrate();
+  else if (mode === 'back') clearCelebration();
 }
 function hidePomOver() {
+  pomOverMode = null;
   const o = $('pom-over');
   o.classList.remove('open');
-  setTimeout(() => { o.hidden = true; }, reduceMotion ? 0 : 280);
+  setTimeout(() => {
+    o.hidden = true;
+    o.classList.remove('win');
+    clearCelebration();
+  }, reduceMotion ? 0 : 280);
 }
 
 $('btn-timer').addEventListener('click', () => openSheet('pom-sheet'));
@@ -2427,9 +2575,22 @@ $('rv-timer').addEventListener('click', () => openSheet('pom-sheet'));
 $('pom-scrim').addEventListener('click', () => closeSheet('pom-sheet'));
 $('pom-toggle').addEventListener('click', () => pom.running ? pomPause() : pomStart());
 $('pom-reset').addEventListener('click', pomReset);
-$('pom-over-ok').addEventListener('click', () => { hidePomOver(); pomStart(); });
+/* "Rest now" starts the break and leaves the panel standing. That is the whole
+   fix: the clock used to start and the panel used to leave, so the five minutes
+   ran with the cards sitting there waiting to be swiped — a break in name only.
+   Coming back the other way, after the break, the panel does leave. */
+$('pom-over-ok').addEventListener('click', () => {
+  if (pomOverMode === 'win') { pomStart(); showPomOver('rest'); return; }
+  hidePomOver();
+  pomStart();
+});
+/* The escape hatch, and the reason none of this needs to trap anybody: the
+   break can always be walked out of, deliberately, by name. */
 $('pom-over-skip').addEventListener('click', () => {
   hidePomOver();
+  // the rest clock may well be running, and pomStart refuses to touch a running
+  // timer — so it is stopped here before the phase is turned back over
+  pom.running = false; clearTimeout(pom.tick);
   pom.phase = 'focus'; pom.left = 0;   // skip the break, straight back to work
   pomStart();
 });
@@ -3961,7 +4122,13 @@ $('lang-list').addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (!$('pom-over').hidden) { hidePomOver(); return; }
+  /* Escape closes the panel — except while the break is running, where closing
+     it is exactly the hole this was built to fill. Skip the break is right
+     there, and it is a decision rather than a keystroke. */
+  if (!$('pom-over').hidden) {
+    if (pomOverMode !== 'rest') hidePomOver();
+    return;
+  }
   closeSheet('lang-sheet');
   closeSheet('pom-sheet');
   closeSheet('streak-sheet');
