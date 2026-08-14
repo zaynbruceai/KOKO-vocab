@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=ca7fe490">
+<link rel="stylesheet" href="styles.css?v=7f28d6bb">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <!-- The theme, before anything is drawn rather than after.
@@ -207,11 +207,17 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 
     <div class="mastery">
       <div class="mastery-head">
-        <span class="mastery-lbl" data-i18n="mastery">O'zlashtirish</span>
+        <span class="mastery-lbl" id="mastery-lbl" data-i18n="mastery">O'zlashtirish</span>
         <span class="mastery-pct tnum" id="mastery-pct">0%</span>
       </div>
-      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="bar">
+      <!-- The three segments are a composition of the deck, not a fill: how much
+           of it sits at each stage. The notch is where the percentage above
+           falls. Without it a deck with nothing new left fills the whole track,
+           and a full bar next to "51%" reads as a contradiction. -->
+      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+           aria-labelledby="mastery-lbl" id="bar">
         <i class="bar-seg s1" id="seg1"></i><i class="bar-seg s2" id="seg2"></i><i class="bar-seg s3" id="seg3"></i>
+        <i class="bar-mark" id="bar-mark" aria-hidden="true" hidden></i>
       </div>
     </div>
 
@@ -636,10 +642,6 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 
             </div>
 
-            <!-- the card's own edge takes the verdict's colour. It rides with
-                 the card but sits outside .card-inner, so the flip never turns
-                 it around; the mark itself is the button down at the bottom -->
-            <div class="swipe-ring" id="swipe-ring" aria-hidden="true"></div>
           </div>
         </div>
       </div>
@@ -872,6 +874,8 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 
 <!-- the room takes the colour of the answer while a card is being swiped: the
      first fills the space behind the card, the second passes in front of it -->
+<div class="swipe-tint" id="swipe-tint" aria-hidden="true"></div>
+<div class="swipe-tint front" id="swipe-veil" aria-hidden="true"></div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -879,6 +883,6 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 <div id="print-sheet" aria-hidden="true"></div>
 
 <script src="i18n.js?v=6efbc250"></script>
-<script src="app.js?v=5907aea4"></script>
+<script src="app.js?v=876bf82c"></script>
 </body>
 </html>

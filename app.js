@@ -457,6 +457,13 @@ const CAN_GET_ANIM = typeof Element !== 'undefined' &&
 
 function reflow(el) { void el.offsetWidth; }
 
+/* the same idea where a style change has to be applied before the next one:
+   commit it on the next frame instead of forcing layout to flush it now */
+function commitStyle(el, then) {
+  if (CAN_GET_ANIM) { requestAnimationFrame(() => requestAnimationFrame(then)); return; }
+  reflow(el); then();
+}
+
 function restart(el, cls) {
   el.classList.remove(cls);
   if (CAN_GET_ANIM) {
@@ -551,11 +558,15 @@ function renderHome() {
 
   $('mastery-pct').textContent = pct + '%';
   $('bar').setAttribute('aria-valuenow', pct);
+  /* Nothing to mark on an empty deck, and nothing to mark at 0% either: a notch
+     pinned to the left edge is not a reading, it is a smudge. */
+  $('bar-mark').hidden = !total || pct === 0;
   // let the bar paint at 0 first so the spring is visible
   requestAnimationFrame(() => {
     $('seg1').style.width = total ? (c1 / total * 100) + '%' : '0';
     $('seg2').style.width = total ? (c2 / total * 100) + '%' : '0';
     $('seg3').style.width = total ? (c3 / total * 100) + '%' : '0';
+    $('bar-mark').style.left = pct + '%';
   });
 
   const run = liveStreak();
@@ -1145,7 +1156,7 @@ function resetTilt(instant) {
    be meaningless, and the front of the card belongs to tap-to-flip. */
 const swipe = { on: false, dx: 0, dy: 0, w: 0, need: 0, armed: false,
                 vx: 0, lx: 0, lt: 0 };
-const ringEl = $('swipe-ring');
+const tintEls = [$('swipe-tint'), $('swipe-veil')];   // behind the card, and in front
 const gradeEl = $('grade');
 const gBtn = {
   fail: document.querySelector('.g[data-g="fail"]'),
@@ -1176,8 +1187,8 @@ function beginSwipe() {
   cardTilt.style.willChange = 'transform';
   cardTilt.classList.add('tracking');
   cardTilt.classList.remove('flinging');
-  ringEl.classList.add('on');
   gradeEl.classList.add('tracking');
+  tintEls.forEach(el => el.classList.remove('fade'));   // colour tracks, not trails
   /* The two buttons are the read-out for a swipe: which verdict, and how close
      it is to landing. On the front they sit behind "tap to see the answer", so
      a swipe started there would drag blind. They come out for the gesture and
@@ -1195,9 +1206,8 @@ function writeSwipe() {
   s.setProperty('--sy', (swipe.dy * 0.3).toFixed(1) + 'px');
   s.setProperty('--sr', (Math.max(-1, Math.min(1, dx / swipe.w * 1.7)) * SWIPE_ROT).toFixed(2) + 'deg');
 
-  ringEl.classList.toggle('to-yes', right);
-  ringEl.style.opacity = e.toFixed(3);
   leanGrade(right, e.toFixed(3));
+  paintTint(right, e * 0.92);
 
   // one tap of feedback at the line, so the commit point can be felt blind
   if ((p >= 1) !== swipe.armed) {
@@ -1219,7 +1229,6 @@ function endSwipe(released) {
   const commit = Math.abs(dx) >= swipe.need || flick;
   swipe.on = false;
   // both let go of the finger here: what follows is eased, not dragged
-  ringEl.classList.remove('on');
   gradeEl.classList.remove('tracking');
   if (commit) flingCard(right); else cancelSwipe();
   return commit;                        // the caller decides whether it was a tap
@@ -1230,9 +1239,22 @@ function cancelSwipe() {
   s.setProperty('--sx', '0px');
   s.setProperty('--sy', '0px');
   s.setProperty('--sr', '0deg');      // the spring on .card-tilt carries it home
-  ringEl.style.opacity = '0';
   leanGrade(true, '0');               // either way, both settle back to rest
+  fadeTint();
   cardTilt.style.willChange = '';
+}
+
+function paintTint(right, o) {
+  if (reduceMotion) return;
+  tintEls.forEach(el => {
+    el.style.setProperty('--sw-c', right ? 'var(--yes)' : 'var(--no)');
+    el.style.setProperty('--sw-x', right ? '100%' : '0%');
+    el.style.opacity = o.toFixed(3);
+  });
+}
+
+function fadeTint() {
+  tintEls.forEach(el => { el.classList.add('fade'); el.style.opacity = '0'; });
 }
 
 function flingCard(right) {
@@ -1244,7 +1266,9 @@ function flingCard(right) {
     s.setProperty('--sx', (right ? dist : -dist).toFixed(0) + 'px');
     s.setProperty('--sr', ((right ? 1 : -1) * (SWIPE_ROT + 5)) + 'deg');
     cardTilt.style.opacity = '0';
-    ringEl.style.opacity = '0';
+    // the room flashes the verdict, then lets go of it
+    paintTint(right, 0.95);
+    commitStyle(tintEls[0], fadeTint);
   }
   gradeCard(g, true);
 }
@@ -1254,8 +1278,6 @@ function flingCard(right) {
 function resetSwipe() {
   swipe.on = false; swipe.armed = false; swipe.dx = swipe.dy = 0;
   cardTilt.classList.remove('flinging');
-  ringEl.classList.remove('on');
-  ringEl.style.opacity = '0';
   gradeEl.classList.remove('tracking');
   leanGrade(true, '0');
   const s = cardTilt.style;
@@ -1263,6 +1285,7 @@ function resetSwipe() {
   s.setProperty('--sy', '0px');
   s.setProperty('--sr', '0deg');
   cardTilt.style.opacity = '';
+  fadeTint();                 // nothing is being carried, so nothing is lit
 }
 
 cardInner.addEventListener('pointerdown', e => {
@@ -4028,20 +4051,62 @@ requestAnimationFrame(() => movePill('home'));
   const sp = $('splash');
   if (!sp) return;
   let gone = false;
-  const drop = () => {
+
+  const remove = () => { if (sp.parentNode) sp.parentNode.removeChild(sp); };
+
+  /* Telegram paints the header and the strip under the page itself, and there
+     is no way to ask it to animate them. Left alone they hold solid orange
+     while the field in between washes to white — the three-band look this
+     whole change exists to remove. So they are walked along the same ramp by
+     hand. Deliberately coarse: every call is a message to the host, and about
+     eight steps is already past the point where the eye reads it as a fade. */
+  const CHROME_STEPS = 8;
+  function rampChrome(ms) {
+    if (!tg || !atLeast('6.1')) return;
+    const to = (db.theme || 'light') === 'dark' ? [0, 0, 0] : [255, 255, 255];
+    const from = [249, 115, 22];                       // SPLASH_BG
+    const t0 = performance.now();
+    let sent = -1;
+    const step = () => {
+      if (gone) return;                                // a tap already settled it
+      const p = Math.min(1, (performance.now() - t0) / ms);
+      const n = Math.round(p * CHROME_STEPS);
+      if (n !== sent) {
+        sent = n;
+        const hex = '#' + from
+          .map((v, i) => Math.round(v + (to[i] - v) * (n / CHROME_STEPS)))
+          .map(v => v.toString(16).padStart(2, '0')).join('');
+        try { tg.setHeaderColor(hex); tg.setBackgroundColor(hex); } catch (e) {}
+      }
+      if (p < 1) requestAnimationFrame(step);
+    };
+    step();
+  }
+
+  /* `washed` is the timed path, where the field has already turned into the
+     page's own colour and the node is invisible — nothing to do but remove it.
+     A tap arrives mid-animation instead, so that one has to run the wash. */
+  const drop = washed => {
     if (gone) return;
     gone = true;
     splashUp = false;
-    applyTheme(db.theme || 'light');           // the chrome goes back to the theme
-    sp.classList.add('done');                  // in case a tap got here first
-    setTimeout(() => { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 240);
+    applyTheme(db.theme || 'light');           // settle the chrome on the exact value
+    if (washed) { remove(); return; }
+    sp.classList.add('done');
+    setTimeout(remove, 260);
   };
-  sp.addEventListener('animationend', e => { if (e.animationName === 'spOut') drop(); });
-  sp.addEventListener('pointerdown', drop);
+
+  sp.addEventListener('animationstart', e => {
+    if (e.animationName === 'spWash' || e.animationName === 'spWashDark') {
+      rampChrome(reduceMotion ? 200 : 320);    // matches the CSS wash exactly
+    }
+  });
+  sp.addEventListener('animationend', e => { if (e.animationName === 'spGone') drop(true); });
+  sp.addEventListener('pointerdown', () => drop(false));
   /* animationend does not fire in a background tab, and a splash left standing
      is the app left unusable — so this runs regardless, well after the CSS
      timeline is spent. */
-  setTimeout(drop, 2600);
+  setTimeout(() => drop(true), 2600);
 })();
 
 })();

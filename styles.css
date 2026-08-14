@@ -280,10 +280,22 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .mastery-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--sp-3)}
 .mastery-lbl{font-size:13px;color:var(--dim)}
 .mastery-pct{font-size:15px;font-weight:700}
-.bar{display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--surface-3);gap:2px}
-.bar-seg{display:block;width:0;border-radius:99px;transition:width var(--d-pop) var(--sp-pop)}
+/* One continuous bar, not three pills. The 2px gaps that used to sit between
+   the segments cost 4px the widths didn't account for — they sum to 100%, so
+   the last segment lost its tail to overflow:hidden — and three rounded pills
+   read as a segmented step control, which is not what this is. Butted tones
+   with rounded outer ends only: one bar, three parts. */
+.bar{position:relative;display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--surface-3)}
+.bar-seg{display:block;width:0;transition:width var(--d-pop) var(--sp-pop)}
 .s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--brand)}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
+/* the notch is cut in the card's own colour, so it stays legible over any of
+   the three tones without introducing a fourth */
+.bar-mark{
+  position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;
+  background:var(--surface);
+  transition:left var(--d-pop) var(--sp-pop) 120ms;
+}
 
 /* ---------- the three steps ----------
    The row is a plain card each, the way everything else on this screen is,
@@ -756,20 +768,37 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   transition:transform var(--d-exit) var(--ease-in),opacity var(--d-exit) linear;
 }
 
-/* ---------- swipe verdict ---------- */
-.swipe-ring{
-  position:absolute;inset:0;z-index:3;pointer-events:none;
-  border-radius:var(--r-card);
-  border:2.5px solid currentColor;
-  /* just clear of both faces. Any further forward and the perspective would
-     magnify the ring off the card's own edge */
-  transform:translateZ(6px);
-  opacity:0;color:var(--no);
-  box-shadow:0 0 34px color-mix(in srgb,currentColor 45%,transparent);
-  transition:opacity var(--d-soft) ease;
+/* ---------- swipe verdict ----------
+   The colour is on the room, not on the card. Outlining the card in red or
+   green drew a hard line around the one thing the eye was already locked on
+   and left the rest of the screen dead — and on the dark theme a lit border
+   is the loudest object on the page. The wash says the same thing with the
+   whole screen and never touches the card's own edge.
+
+   It is two layers because one cannot do both jobs: a wash strong enough to
+   fill the room drowns the answer if it is laid over the card. So the strong
+   one goes *behind* the card and only a thin veil passes in front of it. */
+.swipe-tint{
+  position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;
+  background:
+    radial-gradient(105% 74% at var(--sw-x,50%) 50%,
+      color-mix(in srgb,var(--sw-c,transparent) 64%,transparent) 0%,
+      color-mix(in srgb,var(--sw-c,transparent) 22%,transparent) 44%,
+      transparent 78%);
 }
-.swipe-ring.on{transition:none}        /* while carried it answers the finger */
-.swipe-ring.to-yes{color:var(--yes)}
+.swipe-tint.front{
+  z-index:55;
+  background:
+    radial-gradient(105% 74% at var(--sw-x,50%) 50%,
+      color-mix(in srgb,var(--sw-c,transparent) 19%,transparent) 0%,
+      color-mix(in srgb,var(--sw-c,transparent) 6%,transparent) 46%,
+      transparent 80%);
+}
+.swipe-tint.fade{transition:opacity var(--d-soft) ease}
+/* the wash is rasterised once and only its opacity travels. Both layers are
+   full-screen, so they are only promoted while a card is actually being
+   carried — .fade is what they wear the rest of the time. */
+.swipe-tint:not(.fade){will-change:opacity}
 
 
 .card-inner{
