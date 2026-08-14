@@ -2477,13 +2477,13 @@ function pomCelebrate() {
      random alone leaves bald quadrants and clumps, and an even ring alone
      reads as a cog. The upward bias in cy is what buys the fall — paper that
      bursts sideways has nowhere to go afterwards. */
-  const N = 46, fall = window.innerHeight || 700;
+  const N = 60, fall = window.innerHeight || 700;
   for (let i = 0; i < N; i++) {
     const p = document.createElement('i');
     const a = (i / N) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
-    const d = 120 + Math.random() * 210;
+    const d = 130 + Math.random() * 250;
     const cx = Math.cos(a) * d;
-    const cy = Math.sin(a) * d - 90;
+    const cy = Math.sin(a) * d - 110;
     const w = 6 + Math.random() * 6;
     p.style.width = w.toFixed(1) + 'px';
     // a third of it is square, the rest is ribbon: one shape reads as a pattern
@@ -2497,8 +2497,12 @@ function pomCelebrate() {
     p.style.setProperty('--fy', (fall * (0.58 + Math.random() * 0.38)).toFixed(0) + 'px');
     p.style.setProperty('--cr', spin.toFixed(0) + 'deg');
     p.style.setProperty('--cr2', (spin * 2.4).toFixed(0) + 'deg');
-    p.style.setProperty('--cd', (1500 + Math.random() * 700).toFixed(0) + 'ms');
-    p.style.animationDelay = (i * 9) + 'ms';
+    /* Slow, and deliberately: the first pass was over inside a second and a
+       half, which is long enough to notice and too short to enjoy. Nothing is
+       waiting on this — a five-minute break is the next thing to happen — so
+       the paper gets time to actually fall. */
+    p.style.setProperty('--cd', (2300 + Math.random() * 900).toFixed(0) + 'ms');
+    p.style.animationDelay = (i * 11) + 'ms';
     cannon.appendChild(p);
   }
 }

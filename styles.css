@@ -1649,6 +1649,14 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 
    The whole thing is skipped outright under prefers-reduced-motion. There is
    no toned-down version, because a toned-down firework is just a flicker. */
+/* .burst sits at z-index:-1 so the done screen's sparks pass behind the mark.
+   That works there and fails completely here: this panel has its own opaque
+   background and a backdrop-filter, which makes it a stacking context, so
+   anything negative goes behind the veil and is never seen at all. The flash,
+   the rings and the spokes were all being painted and none of them were
+   visible. At 0 they sit above the panel and still below the tick, which is a
+   later sibling. */
+.pom-over .burst{z-index:0}
 .pom-over.win .pom-mark{
   background:color-mix(in srgb,var(--brand) 22%,transparent);
   animation:pomMark 760ms var(--sp-pop) both;
@@ -1663,13 +1671,13 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 /* the white-out. A hard bloom on the first frame is what makes the rest read as
    a consequence of something rather than as decoration that faded in. */
 .pom-flash{
-  position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;
+  position:absolute;left:50%;top:50%;width:190px;height:190px;margin:-95px 0 0 -95px;
   border-radius:99px;pointer-events:none;
-  background:radial-gradient(circle,color-mix(in srgb,var(--brand) 85%,transparent) 0%,transparent 70%);
-  animation:pomFlash 620ms var(--ease-out) both;
+  background:radial-gradient(circle,color-mix(in srgb,var(--brand) 90%,transparent) 0%,transparent 70%);
+  animation:pomFlash 740ms var(--ease-out) both;
 }
 @keyframes pomFlash{
-  0%{opacity:.95;transform:scale(.3)}
+  0%{opacity:1;transform:scale(.3)}
   100%{opacity:0;transform:scale(3.4)}
 }
 
@@ -1709,11 +1717,17 @@ html[lang="ko"] .sheet-title,html[lang="ko"] .qz-prompt{text-transform:none;lett
 /* Gravity, in two halves. The apex is pinned at 42% and each half gets its own
    timing function — out fast and slowing, then down and accelerating — which no
    single curve across the whole keyframe can do. Without this the paper floats
-   out and stops, and floating paper reads as a screensaver. */
+   out and stops, and floating paper reads as a screensaver.
+
+   Opacity is held flat to the apex rather than fading from the first frame.
+   Fading across the whole flight is what makes paper look brown instead of
+   orange: at a third of the way out it was already down to 0.8, and every
+   colour in the set had lost its saturation before it was ever seen. Bright
+   until the top, then fading as it falls out of frame. */
 @keyframes confetti{
   0%{opacity:0;transform:translate3d(0,0,0) scale(.4) rotate(0deg);animation-timing-function:var(--ease-out)}
-  7%{opacity:1}
-  42%{transform:translate3d(var(--cx),var(--cy),0) scale(1) rotate(var(--cr));animation-timing-function:var(--ease-in)}
+  6%{opacity:1}
+  42%{opacity:1;transform:translate3d(var(--cx),var(--cy),0) scale(1) rotate(var(--cr));animation-timing-function:var(--ease-in)}
   100%{opacity:0;transform:translate3d(var(--cx2),var(--fy),0) scale(.9) rotate(var(--cr2))}
 }
 
