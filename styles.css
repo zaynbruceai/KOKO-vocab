@@ -771,32 +771,6 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .swipe-ring.on{transition:none}        /* while carried it answers the finger */
 .swipe-ring.to-yes{color:var(--yes)}
 
-/* The colour is not on the card but on the room around it — the whole screen
-   answers, which is what makes the verdict feel decided before you let go.
-   It is two layers because one cannot do both jobs: a wash strong enough to
-   fill the room drowns the answer if it is laid over the card. So the strong
-   one goes *behind* the card and only a thin veil passes in front of it. */
-.swipe-tint{
-  position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;
-  background:
-    radial-gradient(105% 74% at var(--sw-x,50%) 50%,
-      color-mix(in srgb,var(--sw-c,transparent) 64%,transparent) 0%,
-      color-mix(in srgb,var(--sw-c,transparent) 22%,transparent) 44%,
-      transparent 78%);
-}
-.swipe-tint.front{
-  z-index:55;
-  background:
-    radial-gradient(105% 74% at var(--sw-x,50%) 50%,
-      color-mix(in srgb,var(--sw-c,transparent) 19%,transparent) 0%,
-      color-mix(in srgb,var(--sw-c,transparent) 6%,transparent) 46%,
-      transparent 80%);
-}
-.swipe-tint.fade{transition:opacity var(--d-soft) ease}
-/* the wash is rasterised once and only its opacity travels. Both layers are
-   full-screen, so they are only promoted while a card is actually being
-   carried — .fade is what they wear the rest of the time. */
-.swipe-tint:not(.fade){will-change:opacity}
 
 .card-inner{
   position:relative;display:block;width:100%;height:100%;

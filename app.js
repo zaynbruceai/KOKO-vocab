@@ -468,13 +468,6 @@ function restart(el, cls) {
   el.classList.add(cls);
 }
 
-/* the same idea where a style change has to be applied before the next one:
-   commit it on the next frame instead of forcing layout to flush it now */
-function commitStyle(el, then) {
-  if (CAN_GET_ANIM) { requestAnimationFrame(() => requestAnimationFrame(then)); return; }
-  reflow(el); then();
-}
-
 /* ───────────── router ───────────── */
 const SCREENS = ['home', 'deck', 'add', 'board', 'settings', 'import',
                  'review', 'quiz', 'type', 'done'];
@@ -1154,7 +1147,6 @@ function resetTilt(instant) {
 const swipe = { on: false, dx: 0, dy: 0, w: 0, need: 0, armed: false,
                 vx: 0, lx: 0, lt: 0 };
 const ringEl = $('swipe-ring');
-const tintEls = [$('swipe-tint'), $('swipe-veil')];   // behind the card, and in front
 const gradeEl = $('grade');
 const gBtn = {
   fail: document.querySelector('.g[data-g="fail"]'),
@@ -1187,7 +1179,6 @@ function beginSwipe() {
   cardTilt.classList.remove('flinging');
   ringEl.classList.add('on');
   gradeEl.classList.add('tracking');
-  tintEls.forEach(el => el.classList.remove('fade'));   // colour tracks, not trails
   /* The two buttons are the read-out for a swipe: which verdict, and how close
      it is to landing. On the front they sit behind "tap to see the answer", so
      a swipe started there would drag blind. They come out for the gesture and
@@ -1199,7 +1190,7 @@ function writeSwipe() {
   const dx = swipe.dx;
   const right = dx > 0;
   const p = Math.min(1, Math.abs(dx) / swipe.need);
-  const e = p * p * (3 - 2 * p);      // ease the colour in, not the movement
+  const e = p * p * (3 - 2 * p);      // ease the feedback in, not the movement
   const s = cardTilt.style;
   s.setProperty('--sx', dx.toFixed(1) + 'px');
   // a little of the vertical, so the card feels held rather than railed
@@ -1209,26 +1200,12 @@ function writeSwipe() {
   ringEl.classList.toggle('to-yes', right);
   ringEl.style.opacity = e.toFixed(3);
   leanGrade(right, e.toFixed(3));
-  paintTint(right, e * 0.92);
 
   // one tap of feedback at the line, so the commit point can be felt blind
   if ((p >= 1) !== swipe.armed) {
     swipe.armed = p >= 1;
     if (swipe.armed) haptic('impact', 'light');
   }
-}
-
-function paintTint(right, o) {
-  if (reduceMotion) return;
-  tintEls.forEach(el => {
-    el.style.setProperty('--sw-c', right ? 'var(--yes)' : 'var(--no)');
-    el.style.setProperty('--sw-x', right ? '100%' : '0%');
-    el.style.opacity = o.toFixed(3);
-  });
-}
-
-function fadeTint() {
-  tintEls.forEach(el => { el.classList.add('fade'); el.style.opacity = '0'; });
 }
 
 /* Past the line, or thrown hard enough in the direction it is already going.
@@ -1257,7 +1234,6 @@ function cancelSwipe() {
   s.setProperty('--sr', '0deg');      // the spring on .card-tilt carries it home
   ringEl.style.opacity = '0';
   leanGrade(true, '0');               // either way, both settle back to rest
-  fadeTint();
   cardTilt.style.willChange = '';
   if (!flipped) revealGrade(false);   // nothing was decided; ask for the tap again
 }
@@ -1272,9 +1248,6 @@ function flingCard(right) {
     s.setProperty('--sr', ((right ? 1 : -1) * (SWIPE_ROT + 5)) + 'deg');
     cardTilt.style.opacity = '0';
     ringEl.style.opacity = '0';
-    // the room flashes the verdict, then lets go of it
-    paintTint(right, 0.95);
-    commitStyle(tintEls[0], fadeTint);
   }
   gradeCard(g, true);
 }
@@ -1293,7 +1266,6 @@ function resetSwipe() {
   s.setProperty('--sy', '0px');
   s.setProperty('--sr', '0deg');
   cardTilt.style.opacity = '';
-  fadeTint();                 // nothing is being carried, so nothing is lit
 }
 
 cardInner.addEventListener('pointerdown', e => {
