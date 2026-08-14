@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=2f30831e">
+<link rel="stylesheet" href="styles.css?v=118a6bcd">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 
 <!-- The theme, before anything is drawn rather than after.
@@ -247,10 +247,16 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
       </div>
     </div>
 
+    <!-- Tappable, for the same reason the streak pill is: a number nobody can
+         derive is a request for an explanation. A transparent layer over the
+         whole card rather than a <button> wrapped round it, matching the new
+         tile above — the card keeps its markup, its padding and its bar, and
+         the target is still the entire card. -->
     <div class="mastery">
       <div class="mastery-head">
         <span class="mastery-lbl" id="mastery-lbl" data-i18n="mastery">O'zlashtirish</span>
         <span class="mastery-pct tnum" id="mastery-pct">0%</span>
+        <svg viewBox="0 0 24 24" class="ico mastery-q" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3"/><path d="M12 17.2h.01"/></svg>
       </div>
       <!-- The three segments are a composition of the deck, not a fill: how much
            of it sits at each stage. The notch is where the percentage above
@@ -261,6 +267,7 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
         <i class="bar-seg s1" id="seg1"></i><i class="bar-seg s2" id="seg2"></i><i class="bar-seg s3" id="seg3"></i>
         <i class="bar-mark" id="bar-mark" aria-hidden="true" hidden></i>
       </div>
+      <button type="button" class="mastery-go" id="btn-mastery" data-i18n-aria="masteryAria"></button>
     </div>
 
     <!-- one word each: the step number says which rung, the colour says how
@@ -725,9 +732,13 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
         </button>
       </div>
 
+      <!-- No reveal line under the options. It printed the word and its meaning
+           a second time, and both were already on screen: the word is the
+           prompt at the top, and the meaning is the option now outlined in
+           green. It was also the only thing down here that changed height
+           between questions, which is what made a miss shove the page. -->
       <div class="qz-foot">
         <div class="qz-opts" id="qz-opts"></div>
-        <p class="qz-truth" id="qz-truth" role="status" aria-live="polite"></p>
       </div>
     </div>
   </section>
@@ -761,6 +772,12 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
           <input class="tp-native in-ko" id="tp-input" lang="ko" hidden
                  autocomplete="off" autocorrect="off" autocapitalize="off"
                  spellcheck="false" enterkeyhint="done" data-i18n-aria="typeFieldAria">
+          <!-- On a miss the word goes here, inside the field and at the size the
+               attempt was typed at. It used to print underneath at 16px, below a
+               struck-through copy of the same thing, which is the one place in a
+               session where something actually needs reading. The attempt is
+               what shrinks now: it is the part you already know. -->
+          <span class="tp-answer" id="tp-answer" lang="ko" hidden></span>
         </div>
 
         <p class="qz-truth tp-truth" id="tp-truth" role="status" aria-live="polite"></p>
@@ -864,6 +881,41 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
   </div>
 </div>
 
+<!-- ══════════════════ MASTERY SHEET ══════════════════
+     The percentage on the home card cannot be worked out by looking at it, and
+     until this existed tapping it did nothing. Four things have to be answered
+     and they are answered in this order: what the number is measuring, why the
+     bar is in pieces, what each piece is worth toward the number, and what the
+     notch is. The arithmetic column — 0, ½, 1 — does most of that work without
+     a sentence, and needs no translating. -->
+<div class="sheet" id="mastery-sheet" hidden>
+  <div class="sheet-scrim" id="ms-scrim"></div>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="ms-title">
+    <span class="sheet-grip" aria-hidden="true"></span>
+    <h2 class="sheet-title" id="ms-title" data-i18n="mastery">O'zlashtirish</h2>
+
+    <div class="ms-hero">
+      <span class="ms-pct tnum" id="ms-pct">0%</span>
+      <span class="ms-of" id="ms-of"></span>
+    </div>
+
+    <!-- the same bar as the home card, so the sheet is plainly about that thing
+         and not about a chart of its own -->
+    <div class="bar ms-bar" aria-hidden="true">
+      <i class="bar-seg s1" id="ms-seg1"></i><i class="bar-seg s2" id="ms-seg2"></i><i class="bar-seg s3" id="ms-seg3"></i>
+      <i class="bar-mark" id="ms-mark" hidden></i>
+    </div>
+
+    <!-- filled by renderMasterySheet() -->
+    <div class="ms-legend" id="ms-legend" role="list"></div>
+
+    <p class="sk-what" id="ms-sum"></p>
+    <p class="sk-what ms-notch-note" id="ms-notch"></p>
+
+    <button class="btn btn-primary btn-wide" id="ms-ok" data-i18n="streakOk">Tushunarli</button>
+  </div>
+</div>
+
 <!-- ══════════════════ TIMER SHEET ══════════════════ -->
 <div class="sheet" id="pom-sheet" hidden>
   <div class="sheet-scrim" id="pom-scrim"></div>
@@ -936,7 +988,7 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 <!-- filled only while printing -->
 <div id="print-sheet" aria-hidden="true"></div>
 
-<script src="i18n.js?v=70a3d833"></script>
-<script src="app.js?v=315bed92"></script>
+<script src="i18n.js?v=f6d4f77b"></script>
+<script src="app.js?v=656be06a"></script>
 </body>
 </html>

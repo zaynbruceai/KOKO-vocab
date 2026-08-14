@@ -7,12 +7,18 @@
 /* ---------- motion tokens ---------- */
 :root{
   /* springs, sampled from a damped harmonic oscillator */
-  --sp-flip: linear(0 0%, 0.021 2.5%, 0.077 5%, 0.154 7.5%, 0.246 10%, 0.343 12.5%, 0.441 15%, 0.536 17.5%, 0.624 20%, 0.703 22.5%, 0.774 25%, 0.835 27.5%, 0.886 30%, 0.928 32.5%, 0.962 35%, 0.988 37.5%, 1.008 40%, 1.022 42.5%, 1.032 45%, 1.037 47.5%, 1.04 50%, 1.04 52.5%, 1.039 55%, 1.036 57.5%, 1.033 60%, 1.029 62.5%, 1.025 65%, 1.021 67.5%, 1.017 70%, 1.014 72.5%, 1.011 75%, 1.008 77.5%, 1.006 80%, 1.004 82.5%, 1.002 85%, 1.001 87.5%, 1 90%, 0.999 92.5%, 0.999 95%, 0.999 97.5%, 1 100%);
+  /* Damping raised from ~0.6 to 0.75 and the whole thing sampled again. The old
+     curve did not reach 180° until 37% and was still micro-oscillating at 90%,
+     so the card kept moving long after the turn had read as finished — which is
+     what "laggy" meant here, not dropped frames. This one is through the turn
+     at 33% and dead still by 60%, with the overshoot cut from 4% to 2.8% so the
+     snap is felt rather than watched. */
+  --sp-flip: linear(0 0%, 0.039 2.5%, 0.132 5%, 0.255 7.5%, 0.386 10%, 0.514 12.5%, 0.631 15%, 0.732 17.5%, 0.815 20%, 0.882 22.5%, 0.933 25%, 0.97 27.5%, 0.996 30%, 1.013 32.5%, 1.023 35%, 1.027 37.5%, 1.028 40%, 1.027 42.5%, 1.024 45%, 1.021 47.5%, 1.017 50%, 1.013 52.5%, 1.01 55%, 1.007 57.5%, 1.005 60%, 1.003 62.5%, 1.002 65%, 1.001 67.5%, 1 70%, 1 72.5%, 0.999 75%, 0.999 77.5%, 0.999 80%, 0.999 82.5%, 0.999 85%, 0.999 87.5%, 1 90%, 1 92.5%, 1 95%, 1 97.5%, 1 100%);
   --sp-snap: linear(0 0%, 0.035 2.778%, 0.124 5.556%, 0.246 8.333%, 0.382 11.111%, 0.52 13.889%, 0.649 16.667%, 0.764 19.444%, 0.861 22.222%, 0.939 25%, 0.999 27.778%, 1.041 30.556%, 1.068 33.333%, 1.082 36.111%, 1.087 38.889%, 1.085 41.667%, 1.078 44.444%, 1.067 47.222%, 1.055 50%, 1.043 52.778%, 1.032 55.556%, 1.022 58.333%, 1.013 61.111%, 1.006 63.889%, 1.001 66.667%, 0.997 69.444%, 0.994 72.222%, 0.993 75%, 0.992 77.778%, 0.993 80.556%, 0.993 83.333%, 0.994 86.111%, 0.995 88.889%, 0.996 91.667%, 0.997 94.444%, 0.998 97.222%, 1 100%);
   --sp-soft: linear(0 0%, 0.021 3.333%, 0.073 6.667%, 0.144 10%, 0.225 13.333%, 0.309 16.667%, 0.391 20%, 0.47 23.333%, 0.542 26.667%, 0.608 30%, 0.667 33.333%, 0.719 36.667%, 0.765 40%, 0.804 43.333%, 0.838 46.667%, 0.866 50%, 0.89 53.333%, 0.911 56.667%, 0.928 60%, 0.942 63.333%, 0.953 66.667%, 0.963 70%, 0.97 73.333%, 0.977 76.667%, 0.982 80%, 0.986 83.333%, 0.989 86.667%, 0.992 90%, 0.994 93.333%, 0.995 96.667%, 1 100%);
   --sp-pop:  linear(0 0%, 0.045 2.273%, 0.16 4.545%, 0.318 6.818%, 0.495 9.091%, 0.672 11.364%, 0.833 13.636%, 0.969 15.909%, 1.074 18.182%, 1.147 20.455%, 1.189 22.727%, 1.205 25%, 1.2 27.273%, 1.178 29.545%, 1.147 31.818%, 1.111 34.091%, 1.075 36.364%, 1.041 38.636%, 1.012 40.909%, 0.989 43.182%, 0.972 45.455%, 0.962 47.727%, 0.958 50%, 0.958 52.273%, 0.962 54.545%, 0.968 56.818%, 0.976 59.091%, 0.983 61.364%, 0.99 63.636%, 0.996 65.909%, 1.001 68.182%, 1.005 70.455%, 1.007 72.727%, 1.008 75%, 1.009 77.273%, 1.008 79.545%, 1.007 81.818%, 1.005 84.091%, 1.004 86.364%, 1.002 88.636%, 1.001 90.909%, 1 93.182%, 0.999 95.455%, 0.999 97.727%, 1 100%);
 
-  --d-flip:444ms; --d-snap:345ms; --d-soft:303ms; --d-pop:621ms;
+  --d-flip:340ms; --d-snap:345ms; --d-soft:303ms; --d-pop:621ms;
   --d-fast:150ms; --d-exit:210ms;
 
   --ease-out:cubic-bezier(.16,1,.3,1);
@@ -277,9 +283,22 @@ body[data-dir="back"] .screen{animation-name:scInBack}
   box-shadow:var(--glow),var(--shadow-1);
   animation:riseIn var(--d-soft) var(--sp-soft) 135ms both;
 }
+.mastery{position:relative}
 .mastery-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:var(--sp-3)}
-.mastery-lbl{font-size:13px;color:var(--dim)}
+.mastery-lbl{font-size:13px;color:var(--dim);margin-right:auto}
 .mastery-pct{font-size:15px;font-weight:700}
+/* The one mark that says the card answers questions. Quiet — it is a footnote
+   on a number, not a control — and it brightens under the press so the whole
+   card reads as one target rather than as a number with a button beside it. */
+.mastery-q{
+  width:15px;height:15px;margin-left:6px;
+  color:var(--faint);opacity:.75;
+  transition:color var(--d-fast) ease,opacity var(--d-fast) ease;
+}
+.mastery-go{position:absolute;inset:0;border-radius:var(--r-box)}
+.mastery-go:active{box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--accent) 26%,transparent)}
+.mastery-go:active ~ .mastery-head .mastery-q,
+.mastery:has(.mastery-go:active) .mastery-q{color:var(--accent);opacity:1}
 /* One continuous bar, not three pills. The 2px gaps that used to sit between
    the segments cost 4px the widths didn't account for — they sum to 100%, so
    the last segment lost its tail to overflow:hidden — and three rounded pills
@@ -821,10 +840,15 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   padding:var(--sp-5);
   backface-visibility:hidden;-webkit-backface-visibility:hidden;
   box-shadow:var(--glow),var(--shadow-2);
-  transition:box-shadow var(--d-flip) var(--ease-out);
   overflow:hidden;                   /* safe here: faces are leaves of the 3D chain */
   outline:1px solid transparent;
 }
+/* The deeper shadow now snaps rather than eases. box-shadow cannot be
+   composited, so transitioning it repainted the whole card — shadow blur and
+   all — on every frame of the flip, which is the most expensive thing that was
+   happening and the only one nobody could see: a shadow crossfading under a
+   card that is turning edge-on is invisible. The change still happens, it just
+   happens at once, hidden by the motion that prompted it. */
 .card-lift.flipping .face,.card-tilt.tracking .face{box-shadow:var(--glow),var(--shadow-3)}
 
 /* specular highlight that follows the finger */
@@ -1000,7 +1024,17 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .qz-say{margin-top:var(--sp-2)}
 
 .qz-foot{display:grid;gap:var(--sp-3);padding-bottom:var(--sp-2)}
-.qz-opts{display:grid;gap:var(--sp-2)}
+/* The miss shakes a full-width row sideways, and a full-width row moved 6px
+   sideways is 6px wider than the page. That gave the document real horizontal
+   overflow: a scrollbar appeared along the bottom of the window for the length
+   of the animation, and every time it appeared and left it relaid out the page
+   underneath — which is the "space appearing" and most of the stutter.
+
+   clip, not hidden: hidden would make this a scroll container and swallow the
+   vertical entry animation, while clip creates no scrollable overflow at all.
+   The clip margin then gives the shadow room to travel so the edges of a
+   shaking button are not sheared off. */
+.qz-opts{display:grid;gap:var(--sp-2);overflow:clip visible;overflow-clip-margin:12px}
 /* An answer is a target you have to find before you can hit it, and --glow —
    a 1px shadow at 10% — measures 1.1:1 against white paper. The rest of the
    app can lean on it because a stat tile is not something you aim at; three
@@ -1065,13 +1099,36 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   border-color:var(--no);
   box-shadow:0 0 0 1px var(--no),var(--shadow-1);
   color:var(--no);
-  animation:shake 420ms var(--ease-out) both;
+  animation:qzMiss 400ms var(--ease-out) both;
+  will-change:transform;
 }
 .qz-opt.wrong .qz-key{background:color-mix(in srgb,var(--no) 26%,transparent);color:var(--no)}
-@keyframes shake{
-  0%,100%{transform:translateX(0)}
-  18%{transform:translateX(-7px)} 38%{transform:translateX(6px)}
-  58%{transform:translateX(-4px)} 78%{transform:translateX(2px)}
+/* Its own keyframe rather than the form field's, for two reasons.
+
+   It starts at .978 — the scale the press left the button sitting at — so the
+   verdict does not open by snapping the button back to full size. The old shake
+   set transform:translateX() only, which discards the scale on its first frame,
+   and that jump is the first thing you saw on every miss.
+
+   And it decays over six steps instead of four, so it settles instead of
+   stopping. The amplitude is down from 7px to 6px, which with the clip above
+   keeps the whole thing inside the page. */
+@keyframes qzMiss{
+  0%  {transform:translate3d(0,0,0) scale(.978)}
+  16% {transform:translate3d(-6px,0,0) scale(1)}
+  34% {transform:translate3d(5px,0,0) scale(1)}
+  52% {transform:translate3d(-3.5px,0,0) scale(1)}
+  70% {transform:translate3d(2px,0,0) scale(1)}
+  85% {transform:translate3d(-1px,0,0) scale(1)}
+  100%{transform:translate3d(0,0,0) scale(1)}
+}
+/* An answered option cannot be pressed again, so the spring that carries the
+   press has nothing left to carry — and leaving it armed put a 345ms spring
+   transition and a 400ms shake animation on the same property in the same
+   frame. Colour still transitions; transform is left to the keyframe alone. */
+.qz-opt.right,.qz-opt.wrong,.qz-opt.spent{
+  transition:background var(--d-fast) ease,border-color var(--d-fast) ease,
+             box-shadow var(--d-fast) ease,opacity var(--d-fast) ease;
 }
 /* the ones that were never in play step back so the verdict is the only thing
    with any weight left on the screen */
@@ -1093,7 +1150,7 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .qz-truth.in{animation:riseIn var(--d-soft) var(--sp-soft) both}
 
 @media (prefers-reduced-motion:reduce){
-  .qz-opt.wrong{animation:none}
+  .qz-opt.wrong{animation:none;transform:none}
 }
 
 /* ══════════════════════════════════════════════
@@ -1160,6 +1217,28 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   border-color:var(--no);color:var(--no);
   background:color-mix(in srgb,var(--no) 10%,var(--surface));
 }
+/* A miss turns the field into two lines: what was typed, shrunk and struck
+   through, and under it the word — full size, full contrast, inside the box
+   where it was being aimed at. The attempt is not hidden, only demoted, which
+   is what lets the <input> keep focus and the keyboard stay up. */
+.tp-field.wrong{flex-direction:column;gap:1px;padding-top:var(--sp-2);padding-bottom:var(--sp-2)}
+.tp-field.wrong .tp-val,.tp-field.wrong .tp-native{
+  font-size:15px;font-weight:600;line-height:1.3;
+  color:color-mix(in srgb,var(--no) 62%,var(--faint));
+  text-decoration:line-through;text-decoration-thickness:1.5px;
+}
+.tp-answer{
+  font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
+  font-size:clamp(28px,8.5vw,36px);font-weight:700;letter-spacing:-.01em;line-height:1.2;
+  /* the word itself is not an error, so it is not painted as one — only the
+     characters that went wrong carry the red */
+  color:var(--text);overflow-wrap:anywhere;
+  animation:riseIn var(--d-soft) var(--sp-soft) both;
+}
+.tp-answer u{
+  text-decoration:none;color:var(--no);
+  border-bottom:3px solid var(--no);padding-bottom:1px;
+}
 .tp-field.right .tp-caret,.tp-field.wrong .tp-caret{display:none}
 /* pressing Check on an empty field: say so by moving, not by scolding */
 .tp-field.nudge{animation:shake 420ms var(--ease-out) both}
@@ -1193,31 +1272,36 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 
 /* ---------- the keyboard ---------- */
 .kb{
-  display:grid;gap:6px;
+  display:grid;gap:7px;
   user-select:none;-webkit-user-select:none;
   touch-action:manipulation;
 }
-.kb-row{display:flex;gap:5px;justify-content:center}
+.kb-row{display:flex;gap:6px;justify-content:center}
 /* the middle row of a 2-set keyboard is one key shorter and sits inset */
 .kb-row-mid{padding:0 5.2%}
 .kb-key{
-  flex:1 1 0;min-width:0;height:46px;
+  flex:1 1 0;min-width:0;height:54px;
   display:grid;place-items:center;
-  border-radius:9px;
+  border-radius:11px;
   background:var(--surface-2);
   border:1px solid color-mix(in srgb,var(--text) 13%,transparent);
   /* the one-pixel underside that makes a key look like a key */
   box-shadow:0 1.5px 0 color-mix(in srgb,var(--text) 17%,transparent);
   font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
-  font-size:19px;font-weight:600;line-height:1;color:var(--text);
+  font-size:22px;font-weight:600;line-height:1;color:var(--text);
   transition:transform var(--d-fast) ease,background var(--d-fast) ease;
 }
+/* A key goes down the instant it is touched and eases back on release. The
+   150ms ease was running in both directions, so the depress was a slide rather
+   than a press — which reads as the keyboard being slow even once the letter
+   itself arrives immediately. Real keys have no travel time going down. */
 .kb-key:active{
   transform:translateY(1.5px);box-shadow:none;
   background:var(--surface-3);
+  transition-duration:0s;
 }
 .kb-mod{flex:1.55 1 0;background:var(--surface-3);color:var(--dim)}
-.kb-mod .ico{width:20px;height:20px}
+.kb-mod .ico{width:22px;height:22px}
 .kb.shifted .kb-mod[data-kb="shift"]{
   background:var(--accent);color:var(--on-primary);
   border-color:transparent;
@@ -1229,16 +1313,18 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
    question above it. The keys give up height first — they are still the same
    size under a fingertip, and the question needs to stay readable. */
 @media (max-height:700px){
-  .kb-key{height:38px;font-size:17px}
+  .kb-key{height:44px;font-size:19px}
   .tp-field{min-height:52px}
   .tp-val,.tp-native{font-size:26px}
+  .tp-answer{font-size:28px}
   .tp-caret{height:24px}
   .tp-word{font-size:clamp(24px,7vw,32px)}
   .tp-kbswitch{min-height:26px;font-size:11.5px}
 }
 @media (max-height:600px){
-  .kb-key{height:32px;font-size:16px}
-  .kb,.kb-row{gap:4px}
+  .kb-key{height:37px;font-size:17px}
+  .kb,.kb-row{gap:5px}
+  .tp-answer{font-size:24px}
 }
 
 /* ---------- done ---------- */
@@ -1429,6 +1515,44 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
   font-size:14px;line-height:1.55;color:var(--dim);
   text-align:center;padding:0 var(--sp-2) var(--sp-5);
 }
+
+/* ---------- mastery sheet ----------
+   Four questions, answered in this order: what the number measures, why the bar
+   is in pieces, what each piece is worth toward the number, and what the notch
+   is. The arithmetic column does most of it. */
+.ms-hero{display:flex;flex-direction:column;align-items:center;padding:var(--sp-3) 0 var(--sp-4)}
+.ms-pct{font-size:54px;font-weight:800;letter-spacing:-.04em;line-height:1}
+.ms-of{font-size:13.5px;color:var(--faint);margin-top:var(--sp-2)}
+/* a sheet card is the same --surface as the home card, so the notch — which is
+   cut in that colour — reads correctly here without a second rule */
+.ms-bar{margin-bottom:var(--sp-4)}
+.ms-legend{display:grid;gap:2px;margin-bottom:var(--sp-3)}
+.ms-row{
+  display:flex;align-items:center;gap:var(--sp-3);
+  padding:var(--sp-2);border-radius:10px;font-size:14px;
+}
+/* the stage holding most of the deck gets the weight, so the eye lands on where
+   you actually are instead of reading four equal lines */
+.ms-row.lead{background:var(--surface-2)}
+.ms-sw{width:10px;height:18px;border-radius:3px;flex:none}
+/* the same four fills as the bar, in the same order, the empty track included:
+   a legend that recolours its own swatches explains nothing */
+.ms-sw.s0{background:var(--surface-3)}
+.ms-lbl-txt{flex:1;min-width:0;color:var(--dim);overflow-wrap:break-word}
+.ms-row.lead .ms-lbl-txt{color:var(--text);font-weight:600}
+.ms-n{font-variant-numeric:tabular-nums;font-weight:700;color:var(--text)}
+/* 0, ½, 1 — what one word at this stage is worth toward the percentage. This
+   column is the explanation; the sentence underneath is a restatement for
+   anyone who wants it in words, and it needs no translating. */
+.ms-w{
+  flex:none;min-width:30px;text-align:center;
+  padding:2px 0;border-radius:7px;
+  background:var(--surface-3);color:var(--faint);
+  font-size:12.5px;font-weight:700;
+}
+.ms-row.counts .ms-w{background:color-mix(in srgb,var(--brand) 20%,transparent);color:var(--brand)}
+.ms-legend + .sk-what{padding-bottom:var(--sp-3)}
+.ms-notch-note{padding-bottom:var(--sp-4)}
 /* On a short phone the hero is the part that can afford to give: the flame and
    the count shrink so the week strip and the explanation still land on screen
    without anyone having to scroll to find out what they tapped. */

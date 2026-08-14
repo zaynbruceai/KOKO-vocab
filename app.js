@@ -1395,20 +1395,24 @@ function doFlip(toBack) {
   restart(cardLift, 'flipping');
   haptic('impact', 'light');
 
+  /* Both beats below are tied to where --sp-flip actually crosses 90°, not to
+     half the duration. The spring is front-loaded, so the back face comes into
+     view about 43ms in — a fifth of the way through, not half. These were set
+     against the old, slower curve; they move with it. */
   if (toBack) {
     faceBack.classList.remove('reveal');
-    setTimeout(() => { if (flipped) restart(faceBack, 'reveal'); }, reduceMotion ? 0 : 165);
+    setTimeout(() => { if (flipped) restart(faceBack, 'reveal'); }, reduceMotion ? 0 : 115);
   } else {
     faceBack.classList.remove('reveal');
   }
 
-  // hand hit-testing over at the halfway point
+  // hand hit-testing over once the new face is the one being shown
   clearTimeout(flipGuard);
   flipGuard = setTimeout(() => {
     $('face-front').toggleAttribute('inert', flipped);
     faceBack.toggleAttribute('inert', !flipped);
     busy = false;                 // interruptible: a second tap reverses mid-settle
-  }, reduceMotion ? 0 : 150);
+  }, reduceMotion ? 0 : 100);
 }
 
 /* ---------- grading ---------- */
@@ -1706,10 +1710,6 @@ function showQuestion() {
         '<path d="M8 8l8 8M16 8l-8 8"/></svg>' +
     '</button>').join('');
 
-  const truth = $('qz-truth');
-  truth.textContent = '';
-  truth.classList.remove('in');
-
   $('qz-count').textContent = (qz.idx + 1) + '/' + qz.queue.length;
   const pct = qz.idx / qz.queue.length * 100;
   $('qz-fill').style.width = pct + '%';
@@ -1741,13 +1741,9 @@ function answerQuiz(i) {
   stats.total++;
   if (right) stats.direct++;
 
-  /* The miss is where the learning is, so the whole word is spelled out —
-     both sides and the pronunciation — and it is given time to be read. */
-  const truth = $('qz-truth');
-  if (right) truth.textContent = q.dir === 1 ? (c.romanization || '') : '';
-  else truth.innerHTML = '<b lang="ko">' + esc(c.korean) + '</b>' +
-    (c.romanization ? ' · ' + esc(c.romanization) : '') + ' — ' + esc(c.translation);
-  restart(truth, 'in');
+  /* The miss is still where the learning is, and it is still given time to be
+     read — but what there is to read is the option now outlined in green, not a
+     line of text repeating the prompt back. */
 
   // a word that was missed comes back before the session is over
   if (!right && qz.queue.length < SESSION_MAX + 6) qz.queue.push(c);
@@ -1917,6 +1913,9 @@ const KB_QWERTY = {
 };
 
 let tp = { queue: [], idx: 0, now: null, locked: false, timer: 0, shift: false };
+/* the graded text, held so a keystroke arriving after the verdict can be undone
+   without having to take focus — and therefore the keyboard — away */
+let tpSettled = '';
 
 /* Spacing is not part of spelling a single word, and a syllable typed as
    separate jamo is the same syllable — NFC settles that before comparing. */
@@ -2032,7 +2031,12 @@ function showType() {
   tp.locked = false;
   hgClear();
   $('tp-input').value = '';
-  $('tp-input').readOnly = false;
+  /* No readOnly toggling any more — see checkType. The field must stay focused
+     from the first word of the session to the last, or the phone's keyboard
+     drops and every correct answer costs a tap to get it back. */
+  $('tp-answer').hidden = true;
+  $('tp-answer').innerHTML = '';
+  paintKbMode();          // the attempt goes back to full size after a miss
 
   const word = String(c.translation || '');
   const w = $('tp-word');
@@ -2063,10 +2067,16 @@ function checkType(gaveUp) {
   if (!gaveUp && !koNorm(typed)) { restart($('tp-field'), 'nudge'); return; }
 
   tp.locked = true;
+  tpSettled = $('tp-input').value;     // what a stray keystroke gets put back to
   const right = !gaveUp && koNorm(typed) === koNorm(c.korean);
 
   $('tp-field').classList.add(right ? 'right' : 'wrong');
-  $('tp-input').readOnly = true;      // the verdict is in; nothing more to type
+  /* readOnly used to go up here to stop further typing. On a phone that is the
+     same thing as dismissing the keyboard: the field is focused, readOnly blurs
+     it, and focus() on the next word cannot raise the keyboard again because it
+     is no longer inside a user gesture. So every correct answer cost a tap on
+     the field before you could type. The field now stays editable and focused
+     for the whole session; the input handler drops keystrokes while locked. */
   $('tp-check').disabled = true;
   $('tp-skip').disabled = true;
   haptic('notify', right ? 'success' : 'error');
@@ -2081,17 +2091,28 @@ function checkType(gaveUp) {
     truth.textContent = c.romanization || '';
   } else {
     /* Marking the characters that went wrong is the whole lesson — "not 학교"
-       teaches nothing, "the second syllable is 교, not 꾜" teaches the word. */
+       teaches nothing, "the second syllable is 교, not 꾜" teaches the word.
+
+       The word goes in the field, at the size it was typed at, and what is left
+       underneath is the pronunciation. The attempt stays visible but shrinks and
+       is struck through by CSS — it is still in the field where it was typed, so
+       the input never has to be hidden and focus is never taken away. */
     const want = Array.from(koNorm(c.korean));
     const got = Array.from(koNorm(typed));
     const marked = want.map((ch, i) =>
       got[i] === ch ? esc(ch) : '<u>' + esc(ch) + '</u>').join('');
-    truth.innerHTML =
-      (koNorm(typed) ? '<s lang="ko">' + esc(typed) + '</s> ' : '') +
-      '<b lang="ko">' + marked + '</b>' +
-      (c.romanization ? ' <i>' + esc(c.romanization) + '</i>' : '');
+    const ans = $('tp-answer');
+    ans.innerHTML = marked;
+    ans.hidden = false;
+    truth.textContent = c.romanization || '';
   }
   restart(truth, 'in');
+
+  /* And the belt to that pair of braces. If focus did get away — a stray tap, a
+     client that ignores a cancelled pointerdown — this runs inside the same tap
+     that graded the answer, which is the only context a phone will raise its
+     keyboard from. The next word arrives on a timer, where it would not. */
+  focusNative();
 
   // a word that could not be spelled comes back before the session is over
   if (!right && tp.queue.length < SESSION_MAX + 6) tp.queue.push(c);
@@ -2109,10 +2130,18 @@ $('tp-quit').addEventListener('click', quitSession);
 $('tp-timer').addEventListener('click', () => openSheet('pom-sheet'));
 $('tp-check').addEventListener('click', () => checkType(false));
 $('tp-skip').addEventListener('click', () => checkType(true));
+/* Not letting Check and I-don't-know take focus was the other half of the
+   dropped keyboard. Removing readOnly kept the field editable, but pressing a
+   button still moved focus onto the button — and on a phone focus leaving the
+   field is the keyboard leaving the screen. Cancelling the default on the way
+   down keeps focus where it is; the click still lands and still grades. */
+['tp-check', 'tp-skip'].forEach(id => {
+  $(id).addEventListener('mousedown', e => e.preventDefault());
+  $(id).addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') e.preventDefault(); });
+});
 
-$('kb').addEventListener('click', e => {
-  const b = e.target.closest('[data-kb]');
-  if (!b || tp.locked) return;
+function kbHit(b) {
+  if (tp.locked) return;
   const k = b.dataset.kb;
   haptic('select');
   if (k === 'shift') { tp.shift = !tp.shift; paintShift(); return; }
@@ -2120,10 +2149,27 @@ $('kb').addEventListener('click', e => {
   hgPush((tp.shift && KB_SHIFT[k]) ? KB_SHIFT[k] : k);
   if (tp.shift) { tp.shift = false; paintShift(); }
   paintTypeField();
-});
-/* the press must not carry focus off the field or scroll the stage */
+}
+
+/* The letter lands on the way down, not on the way up.
+   This was bound to click, which does not fire until the finger lifts — so
+   every character appeared on release and the keyboard ran a whole press behind
+   the hand. No phone keyboard behaves that way, and it is the entire reason
+   this felt slow rather than anything being slow.
+   preventDefault also keeps the press from carrying focus off the field or
+   scrolling the stage, which is what the old bare pointerdown listener was for. */
 $('kb').addEventListener('pointerdown', e => {
-  if (e.target.closest('[data-kb]')) e.preventDefault();
+  const b = e.target.closest('[data-kb]');
+  if (!b) return;
+  e.preventDefault();
+  kbHit(b);
+});
+/* Space or Enter on a focused key fires a click with no pointer behind it, and
+   detail 0 is how that is told apart from the one a tap would also produce. */
+$('kb').addEventListener('click', e => {
+  if (e.detail !== 0) return;
+  const b = e.target.closest('[data-kb]');
+  if (b) kbHit(b);
 });
 
 $('tp-kbswitch').addEventListener('click', () => {
@@ -2133,7 +2179,13 @@ $('tp-kbswitch').addEventListener('click', () => {
 
 /* the device's own keyboard writes straight into the field; its IME has
    already done the composing, so there is nothing here to fold together */
-$('tp-input').addEventListener('input', paintTypeField);
+$('tp-input').addEventListener('input', () => {
+  /* The verdict is in and the field is deliberately still focused and editable,
+     so that the keyboard does not drop between words. Anything typed into that
+     gap is put back rather than left sitting under a graded answer. */
+  if (tp.locked) { $('tp-input').value = tpSettled; return; }
+  paintTypeField();
+});
 $('tp-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); checkType(false); }
 });
@@ -2241,6 +2293,47 @@ function renderStreakSheet() {
     : !done    ? t('streakSayRisk', { n })
     : n === 1  ? t('streakSay1')
     :            t('streakSayOn', { n });
+}
+
+/* ───────────── mastery sheet ─────────────
+   The home card can show the number and the shape of the deck, but it cannot
+   show the arithmetic, and the arithmetic is the whole question: why 52, and why
+   is the bar in pieces. Stages 2 and 3 are the only ones that count, at a half
+   and a whole, so the four rows here are exactly the four terms of the sum the
+   card is the answer to. */
+function renderMasterySheet() {
+  const total = db.cards.length;
+  const n = [0, 1, 2, 3].map(s => db.cards.filter(c => c.stage === s).length);
+  const pct = total ? Math.round((n[2] * 0.5 + n[3]) / total * 100) : 0;
+
+  $('ms-pct').textContent = pct + '%';
+  $('ms-of').textContent = t('msOf', { n: total });
+
+  const w = i => total ? (n[i] / total * 100) + '%' : '0';
+  $('ms-seg1').style.width = w(1);
+  $('ms-seg2').style.width = w(2);
+  $('ms-seg3').style.width = w(3);
+  $('ms-mark').hidden = !total || pct === 0;
+  $('ms-mark').style.left = pct + '%';
+
+  /* Worth is a glyph, not a sentence: 0, ½, 1. The stage carrying the most words
+     is highlighted, and it is picked from the counts rather than being fixed, so
+     the sheet is about this deck and not about the method in general. */
+  const most = n.indexOf(Math.max.apply(null, n));
+  const WORTH = ['0', '0', '½', '1'];
+  $('ms-legend').innerHTML = [0, 1, 2, 3].map(s => {
+    const cls = 'ms-row' + (s === most && total ? ' lead' : '') + (s >= 2 ? ' counts' : '');
+    return `<div class="${cls}" role="listitem">
+      <span class="ms-sw s${s}" aria-hidden="true"></span>
+      <span class="ms-lbl-txt">${esc(t('stage' + s))}</span>
+      <span class="ms-n tnum">${n[s]}</span>
+      <span class="ms-w" aria-label="${esc(t('msWorth'))}">${WORTH[s]}</span>
+    </div>`;
+  }).join('');
+
+  $('ms-sum').textContent = total ? t('msSum') : t('msEmpty');
+  $('ms-notch').textContent = t('msNotch');
+  $('ms-notch').hidden = !total || pct === 0;
 }
 
 /* ═══════════════ POMODORO ═══════════════
@@ -4102,6 +4195,10 @@ function openSheet(id) {
   requestAnimationFrame(() => s.classList.add('open'));
   if (id === 'pom-sheet') pomRender();
   if (id === 'streak-sheet') renderStreakSheet();
+  /* The bar inside animates its widths from 0, the same as the home one, so the
+     numbers have to be written after the sheet is on its way up or the growth is
+     spent behind a closed sheet */
+  if (id === 'mastery-sheet') requestAnimationFrame(renderMasterySheet);
   haptic('select');
 }
 function closeSheet(id) {
@@ -4114,6 +4211,10 @@ function closeSheet(id) {
 $('btn-streak').addEventListener('click', () => openSheet('streak-sheet'));
 $('streak-scrim').addEventListener('click', () => closeSheet('streak-sheet'));
 $('sk-ok').addEventListener('click', () => closeSheet('streak-sheet'));
+
+$('btn-mastery').addEventListener('click', () => openSheet('mastery-sheet'));
+$('ms-scrim').addEventListener('click', () => closeSheet('mastery-sheet'));
+$('ms-ok').addEventListener('click', () => closeSheet('mastery-sheet'));
 
 $('btn-lang').addEventListener('click', () => openSheet('lang-sheet'));
 $('lang-scrim').addEventListener('click', () => closeSheet('lang-sheet'));
@@ -4136,6 +4237,7 @@ document.addEventListener('keydown', e => {
   closeSheet('lang-sheet');
   closeSheet('pom-sheet');
   closeSheet('streak-sheet');
+  closeSheet('mastery-sheet');
 });
 
 /* ───────────── theme ───────────── */
