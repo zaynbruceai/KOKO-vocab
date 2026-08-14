@@ -308,11 +308,21 @@ body[data-dir="back"] .screen{animation-name:scInBack}
 .bar-seg{display:block;width:0;transition:width var(--d-pop) var(--sp-pop)}
 .s1{background:var(--tone-1)} .s2{background:var(--tone-2)} .s3{background:var(--brand)}
 .bar-seg.s2{transition-delay:60ms} .bar-seg.s3{transition-delay:120ms}
-/* the notch is cut in the card's own colour, so it stays legible over any of
-   the three tones without introducing a fourth */
+/* The mark used to be a 3px notch cut through the bar in the card's own colour.
+   It was legible over all three tones, which was the whole idea, and it was also
+   indistinguishable from the bar being broken: the first thing it was ever asked
+   was why there was a black gap in the middle. An annotation cannot be made out
+   of an absence.
+
+   So it points at the bar from underneath instead. A caret below a bar is a
+   convention nobody has to be taught, the bar itself stays whole, and it needs
+   no colour of its own to survive whichever tone it happens to land on. It sits
+   outside .bar because .bar clips its overflow to keep its rounded ends. */
+.bar-wrap{position:relative;padding-bottom:7px}
 .bar-mark{
-  position:absolute;top:0;bottom:0;width:3px;margin-left:-1.5px;
-  background:var(--surface);
+  position:absolute;top:calc(100% - 6px);width:8px;height:5px;margin-left:-4px;
+  background:var(--dim);
+  clip-path:polygon(50% 0,100% 100%,0 100%);
   transition:left var(--d-pop) var(--sp-pop) 120ms;
 }
 
@@ -1230,14 +1240,12 @@ html[data-theme="dark"] .cta{--sheen-a:8%}
 .tp-answer{
   font-family:"Noto Sans KR",-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   font-size:clamp(28px,8.5vw,36px);font-weight:700;letter-spacing:-.01em;line-height:1.2;
-  /* the word itself is not an error, so it is not painted as one — only the
-     characters that went wrong carry the red */
+  /* The word itself is not an error, so nothing about it is painted as one. No
+     underline: it marked the characters that went wrong, and since a wrong
+     answer is usually wrong from the first character, it underlined nearly the
+     whole word nearly every time — a red rule that carried no information. */
   color:var(--text);overflow-wrap:anywhere;
   animation:riseIn var(--d-soft) var(--sp-soft) both;
-}
-.tp-answer u{
-  text-decoration:none;color:var(--no);
-  border-bottom:3px solid var(--no);padding-bottom:1px;
 }
 .tp-field.right .tp-caret,.tp-field.wrong .tp-caret{display:none}
 /* pressing Check on an empty field: say so by moving, not by scolding */

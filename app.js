@@ -2090,19 +2090,20 @@ function checkType(gaveUp) {
   if (right) {
     truth.textContent = c.romanization || '';
   } else {
-    /* Marking the characters that went wrong is the whole lesson — "not 학교"
-       teaches nothing, "the second syllable is 교, not 꾜" teaches the word.
+    /* The word, plainly, in the field and at the size it was being typed at.
 
-       The word goes in the field, at the size it was typed at, and what is left
-       underneath is the pronunciation. The attempt stays visible but shrinks and
-       is struck through by CSS — it is still in the field where it was typed, so
-       the input never has to be hidden and focus is never taken away. */
-    const want = Array.from(koNorm(c.korean));
-    const got = Array.from(koNorm(typed));
-    const marked = want.map((ch, i) =>
-      got[i] === ch ? esc(ch) : '<u>' + esc(ch) + '</u>').join('');
+       It used to underline the characters that went wrong, on the grounds that
+       "the second syllable is 교, not 꾜" teaches more than "not 학교". What that
+       actually produced was a red rule under most of the word most of the time —
+       a wrong answer is usually wrong from the first character on, so the
+       marking marked everything and distinguished nothing. The comparison is
+       already there to be made: the attempt is struck through directly above it.
+
+       Nothing underneath now but the pronunciation. The attempt stays visible
+       and only shrinks, which is what lets the <input> keep focus — and with it
+       the phone's keyboard. */
     const ans = $('tp-answer');
-    ans.innerHTML = marked;
+    ans.textContent = koNorm(c.korean);
     ans.hidden = false;
     truth.textContent = c.romanization || '';
   }

@@ -259,12 +259,22 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
         <svg viewBox="0 0 24 24" class="ico mastery-q" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3"/><path d="M12 17.2h.01"/></svg>
       </div>
       <!-- The three segments are a composition of the deck, not a fill: how much
-           of it sits at each stage. The notch is where the percentage above
-           falls. Without it a deck with nothing new left fills the whole track,
-           and a full bar next to "51%" reads as a contradiction. -->
-      <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
-           aria-labelledby="mastery-lbl" id="bar">
-        <i class="bar-seg s1" id="seg1"></i><i class="bar-seg s2" id="seg2"></i><i class="bar-seg s3" id="seg3"></i>
+           of it sits at each stage. Since they cover the whole track once
+           nothing is new, the percentage needs marking somewhere or a full bar
+           sits next to "52%" reading as a contradiction.
+
+           The mark is a caret *under* the bar, not a notch cut through it. Cut
+           through, it was a 3px hole in the card's own colour, and a hole in a
+           bar reads as the bar being broken rather than as it being annotated —
+           the first question anyone asked about it was why the bar had a black
+           gap in the middle. It has to live outside .bar to be drawn at all:
+           that element clips its own overflow so the butted segments take its
+           rounded ends. -->
+      <div class="bar-wrap">
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"
+             aria-labelledby="mastery-lbl" id="bar">
+          <i class="bar-seg s1" id="seg1"></i><i class="bar-seg s2" id="seg2"></i><i class="bar-seg s3" id="seg3"></i>
+        </div>
         <i class="bar-mark" id="bar-mark" aria-hidden="true" hidden></i>
       </div>
       <button type="button" class="mastery-go" id="btn-mastery" data-i18n-aria="masteryAria"></button>
@@ -901,8 +911,10 @@ html[data-theme="dark"] #splash.done{background-color:#000000}
 
     <!-- the same bar as the home card, so the sheet is plainly about that thing
          and not about a chart of its own -->
-    <div class="bar ms-bar" aria-hidden="true">
-      <i class="bar-seg s1" id="ms-seg1"></i><i class="bar-seg s2" id="ms-seg2"></i><i class="bar-seg s3" id="ms-seg3"></i>
+    <div class="bar-wrap ms-bar" aria-hidden="true">
+      <div class="bar">
+        <i class="bar-seg s1" id="ms-seg1"></i><i class="bar-seg s2" id="ms-seg2"></i><i class="bar-seg s3" id="ms-seg3"></i>
+      </div>
       <i class="bar-mark" id="ms-mark" hidden></i>
     </div>
 
